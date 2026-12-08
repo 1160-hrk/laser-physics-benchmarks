@@ -10,6 +10,8 @@ from .environment import metadata
 from .registry import cases, get_case
 from .parallel import run_parallel, worker_options, PROFILE_JOBS
 from .runner import run, save_json
+from .comparison import read_result, compare
+from .reporting import render, save_report
 
 
 def positive_int(text):
@@ -45,7 +47,44 @@ def main(argv=None):
         q.add_argument("--resume",action="store_true")
         if command=="endurance":
             q.add_argument("--hours",type=float,default=8.)
+    c = sub.add_parser("compare")
+    c.add_argument("reference",type=Path)
+    c.add_argument("candidate",type=Path)
+    c.add_argument("--output",type=Path)
+    q = sub.add_parser("report")
+    q.add_argument("input",type=Path)
+    q.add_argument("--format",choices=("html","csv","md"),default="html")
+    q.add_argument("--output",type=Path)
     args = p.parse_args(argv)
+    if args.command in ("compare","report"):
+        try:
+            if args.output and args.output.exists():
+                raise ValueError("output already exists; choose a new file")
+            if args.command=="compare":
+                a,ha=read_result(args.reference)
+                b,hb=read_result(args.candidate)
+                result=compare(a,b,ha,hb)
+                output=args.output or Path("results") / (
+                    "comparison-"+datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S-%fZ.json"))
+                save_json(result,output)
+                for row in result["rows"]:
+                    index=row["relative_index"]
+                    label=row["id"]+"/"+row["profile"]
+                    if "workers" in row:
+                        label+="/"+row["workers"]
+                    print(f"{label}: {index:.1f}" if index is not None else f"{label}: {row['reason']}")
+                print(f"Provisional comparison: {output}")
+                return 0 if any(r["relative_index"] is not None for r in result["rows"]) else 2
+            obj,_=read_result(args.input)
+            content=render(obj,args.format)
+            if args.output:
+                save_report(content,args.output)
+                print(f"Report: {args.output}")
+            else:
+                print(content,end="")
+            return 0
+        except (ValueError,OSError,TypeError,KeyError,OverflowError,AttributeError) as exc:
+            p.error(str(exc))
     if args.command in ("sweep","endurance"):
         try:
             options = worker_options(args.workers)

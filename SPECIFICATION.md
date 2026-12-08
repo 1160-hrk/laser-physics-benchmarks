@@ -14,7 +14,7 @@ Stable IDs below are planned, not claims of implementation. Full definitions and
 | ID | Workload | Algorithm / workload characteristic |
 | --- | --- | --- |
 | QD01 | Driven multilevel TDSE | sparse Hamiltonian, explicit adaptive integration |
-| QD02 | Stiff driven dynamics | real/imaginary split, sparse-Jacobian Radau |
+| QD02 | Multiscale driven dynamics | real/imaginary split, sparse-Jacobian Radau |
 | QD03 | Lindblad density-matrix evolution | matrix-free commutator and dissipators |
 | QD04 | Synthetic CO2-like rovibrational ladder | selection rules, sparse time-dependent Hamiltonian |
 | QC01 | Quantum optimal control | forward/adjoint propagation, GRAPE gradient |
@@ -56,7 +56,7 @@ Exact sizes are calibrated on real machines, then frozen with each case revision
     uv run laserbench sweep --benchmark QD01 --workers 1,2,4,8,auto
     uv run laserbench endurance --hours 8
     uv run laserbench compare results/a.json results/b.json
-    uv run laserbench report --format html
+    uv run laserbench report results/comparison.json --format html
 
 Use optional extras for chemistry/GPU. Provide documented PowerShell and POSIX shell setup without global dependency installation. No benchmark writes data outside its output/temp directories by default.
 

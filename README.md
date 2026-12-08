@@ -4,7 +4,7 @@ Reproducible scientific computing benchmarks for laser physics, nonlinear optics
 
 ## Status
 
-Stage 8: parallel sweep and endurance calibration preview. The runner, numerical kernels, quantum dynamics, optical propagation and parametric-optics smoke tests passed three-OS CI. Laser-dynamics smoke tests also passed three-OS CI. The two optional chemistry cases also passed their three-OS CI matrix. PS01 and EN01 are added pending validation; no official hardware scores yet. See [quantum dynamics](docs/quantum_dynamics.md), [optical propagation](docs/optical_propagation.md), [parametric optics](docs/parametric_optics.md) and [laser dynamics](docs/laser_dynamics.md). See [quantum chemistry](docs/quantum_chemistry.md), [runner instructions](docs/runner.md) and [kernel definitions](docs/numerical_kernels.md).
+Stage 9: comparison and reporting calibration preview. The runner, numerical kernels, quantum dynamics, optical propagation and parametric-optics smoke tests passed three-OS CI. Laser-dynamics smoke tests also passed three-OS CI. The two optional chemistry cases also passed their three-OS CI matrix. PS01 and EN01 also passed six-job CI. Provisional comparison and reporting are added pending validation; no official hardware scores yet. See [quantum dynamics](docs/quantum_dynamics.md), [optical propagation](docs/optical_propagation.md), [parametric optics](docs/parametric_optics.md) and [laser dynamics](docs/laser_dynamics.md). See [quantum chemistry](docs/quantum_chemistry.md), [runner instructions](docs/runner.md) and [kernel definitions](docs/numerical_kernels.md).
 
 ## Goals
 
@@ -37,6 +37,10 @@ This checks installation and result recording, not CPU performance. For candidat
 ## Parallel performance
 
 See [parallel sweeps and endurance](docs/parallel.md) for independent jobs, memory admission, checkpoint and resume commands. Results are local calibration data, not official scores.
+
+## Compare results
+
+See [comparison and reports](docs/comparison.md). Use `laserbench compare results/mac.json results/windows.json --output results/comparison.json`, then `laserbench report results/comparison.json --format html --output results/comparison.html`. Indices are provisional until release calibration.
 
 ## Initial target
 
