@@ -13,8 +13,8 @@ Status labels: planned / in progress / implemented / verified. A stage is verifi
 | 6 | Laser dynamics | rate equations, mode-locking cavity map; steady-state and convergence checks | implemented (three-OS smoke CI passed; calibration pending) |
 | 7 | Quantum chemistry | optional PySCF RHF/DFT/MP2; fixed geometries and energy references | implemented (all six CI jobs passed; fixed external energies and calibration pending) |
 | 8 | Parallel sweeps and endurance | worker scaling, memory guard, resumable results, sustained throughput | implemented (all six CI jobs passed; long-duration calibration pending) |
-| 9 | Comparison and reporting | compatible case matching, relative metrics, missing-case handling | implemented (CI pending; provisional indices only) |
-| 10 | First real hardware comparison and v0.1.0 | Mac/Windows measurements, documented limitations, reproducible release | planned |
+| 9 | Comparison and reporting | compatible case matching, relative metrics, missing-case handling | implemented (all six CI jobs passed; provisional indices only) |
+| 10 | First real hardware comparison and v0.1.0 | Mac/Windows measurements, documented limitations, reproducible release | in progress (calibration helper and lock workflow; actual measurements pending) |
 
 Stages 1–4 plus a minimal sweep runner can provide an early desktop comparison before all optics and chemistry workloads are ready. Calibrate standard sizes on M4 Pro, then freeze; verify both platforms using the same case revision. Keep the first release CPU-focused. Later releases add GRAPE, advanced GNLSE, CCSD(T), optimized C++/Numba/GPU backends, curated machine results and optionally GitHub Pages.
 
