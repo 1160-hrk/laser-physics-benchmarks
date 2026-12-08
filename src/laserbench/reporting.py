@@ -62,6 +62,8 @@ def render(obj,format):
     rows=report_rows(obj)
     fields=["id","profile","category","workers","reference_workers","candidate_workers",
             "metric","reference","candidate","relative_index","coverage",
+            "reference_min_s","reference_max_s","candidate_min_s","candidate_max_s",
+            "reference_speedup","candidate_speedup","reference_parallel_efficiency","candidate_parallel_efficiency",
             "requested_native_threads","peak_rss_bytes","reference_status","candidate_status",
             "reason","notes"]
     fields=[k for k in fields if any(k in row and row[k] is not None for row in rows)]
