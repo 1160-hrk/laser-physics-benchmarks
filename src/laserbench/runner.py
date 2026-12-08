@@ -17,9 +17,14 @@ THREAD_VARS = (
 )
 
 
-def run_case(case, repeats=3, threads=1, timeout=300, warmup=True, isolate_interrupt=False):
+def run_case(case, repeats=3, threads=1, timeout=300, warmup=True, isolate_interrupt=False,
+             diagnostic=False):
     if repeats < 1 or threads < 1 or timeout <= 0:
         raise ValueError("repeats, threads and timeout must be positive")
+    case_info = case.metadata()
+    if diagnostic:
+        from .chemistry_diagnostics import diagnostic_case
+        case_info = diagnostic_case(case).metadata()
     import psutil
     available = int(psutil.virtual_memory().available)
     # Preserve half of the currently available RAM; no adaptive resizing.
@@ -27,7 +32,7 @@ def run_case(case, repeats=3, threads=1, timeout=300, warmup=True, isolate_inter
     if case.estimated_bytes > budget:
         return {
             "status": "skipped", "reason": "estimated_memory_exceeds_budget",
-            "case": case.metadata(), "requested_native_threads": threads,
+            "case": case_info, "requested_native_threads": threads,
             "requested_repeats": repeats, "requested_warmup": warmup,
             "memory_available_bytes": available, "memory_budget_bytes": budget,
             "worker_wall_s": 0.0, "timeout_s": timeout,
@@ -38,6 +43,8 @@ def run_case(case, repeats=3, threads=1, timeout=300, warmup=True, isolate_inter
     start = perf_counter()
     cmd = [sys.executable, "-m", "laserbench.worker", case.id, case.profile,
            "--repeats", str(repeats), "--warmup", str(int(warmup))]
+    if diagnostic:
+        cmd.append("--chemistry-diagnostic")
     if "sweep_variant" in case.parameters:
         cmd += ["--variant", str(case.parameters["sweep_variant"])]
     # Isolate worker from parent Ctrl-C; timeout still kills the direct child.
@@ -72,7 +79,7 @@ def run_case(case, repeats=3, threads=1, timeout=300, warmup=True, isolate_inter
     except (OSError, ValueError):
         result = {"status": "error", "reason": "worker_launch_or_protocol_error"}
     return {
-        **result, "case": case.metadata(), "requested_native_threads": threads,
+        **result, "case": case_info, "requested_native_threads": threads,
         "requested_repeats": repeats, "requested_warmup": warmup,
         "worker_wall_s": perf_counter() - start, "timeout_s": timeout,
         "memory_available_bytes": available, "memory_budget_bytes": budget,
