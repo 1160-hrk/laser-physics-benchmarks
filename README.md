@@ -48,6 +48,10 @@ See [comparison and reports](docs/comparison.md). Use `laserbench compare result
 
 Use [instrumented chemistry runs](docs/chemistry_diagnostics.md) to investigate HF/DFT/MP2 phase costs and BLAS metadata separately from benchmark timings.
 
+## Extended core workloads
+
+See [extended CPU calibration](docs/extended.md) for the 16 larger non-chemistry cases, fixed memory estimates, and opt-in real-machine validation commands. Extended chemistry is deliberately deferred pending the memory-path investigation. These are unscored candidates, not a frozen release profile.
+
 ## Real-machine calibration
 
 See [the calibration procedure](docs/calibration.md) and the local bundle helper `scripts/calibrate.py`. Run only from the verified clean checkout with a committed `uv.lock`. No official hardware scores yet.
