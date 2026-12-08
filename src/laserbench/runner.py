@@ -17,7 +17,7 @@ THREAD_VARS = (
 )
 
 
-def run_case(case, repeats=3, threads=1, timeout=300, warmup=True):
+def run_case(case, repeats=3, threads=1, timeout=300, warmup=True, isolate_interrupt=False):
     if repeats < 1 or threads < 1 or timeout <= 0:
         raise ValueError("repeats, threads and timeout must be positive")
     import psutil
@@ -41,8 +41,10 @@ def run_case(case, repeats=3, threads=1, timeout=300, warmup=True):
     if "sweep_variant" in case.parameters:
         cmd += ["--variant", str(case.parameters["sweep_variant"])]
     # Isolate worker from parent Ctrl-C; timeout still kills the direct child.
-    process_group = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
-                     if os.name == "nt" else {"start_new_session": True})
+    process_group = {}
+    if isolate_interrupt:
+        process_group = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
+                         if os.name == "nt" else {"start_new_session": True})
     try:
         # Own scratch in the parent. On Windows native libraries can hold
         # handles until process exit, so never delete from inside the worker.
