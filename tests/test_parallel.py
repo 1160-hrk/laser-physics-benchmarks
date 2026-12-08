@@ -66,6 +66,34 @@ class ParallelTests(unittest.TestCase):
             again=run_parallel("sweep",case,["1"],4,60,output,resume=True)
             self.assertEqual(again["configurations"],r["configurations"])
 
+    def test_interrupted_batch_resume(self):
+        from laserbench.parallel import open_journal,execute_config,config_summary
+        case=get_case("QD01","smoke")
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/"journal.sqlite3"
+            manifest={"test":True}
+            db=open_journal(path,manifest,False)
+            stop=[False]
+            def one_job(*args):
+                stop[0]=True
+                return {"status":"passed","worker_wall_s":0.01}
+            with patch("laserbench.parallel.execute_job",side_effect=one_job):
+                execute_config(db,"1","sweep",case,4,60,stop)
+            self.assertEqual(config_summary(db,"1","sweep",4)["valid_jobs"],1)
+            db.close()
+            db=open_journal(path,manifest,True)
+            try:
+                with patch("laserbench.parallel.execute_job",return_value={"status":"passed","worker_wall_s":0.01}):
+                    execute_config(db,"1","sweep",case,4,60,[False])
+                row=config_summary(db,"1","sweep",4)
+                self.assertEqual(row["valid_jobs"],4)
+                self.assertTrue(row["complete"])
+                self.assertFalse(row["uninterrupted_uncapped_valid"])
+                self.assertEqual(len(row["segments"]),2)
+                self.assertEqual([r[0] for r in db.execute("SELECT job FROM jobs ORDER BY job")],list(range(4)))
+            finally:
+                db.close()
+
     def test_exclusive_and_worker_options(self):
         self.assertEqual(worker_options("1,2,auto,2"),["1","2","auto"])
         with self.assertRaises(ValueError):
