@@ -1,0 +1,1005 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LaserBench preview results v1",
+  "description": "Structural contract for full runner outputs. Semantic and release review gates are separate. Additional fields are permitted for version-1 extensions.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/single"
+    },
+    {
+      "$ref": "#/$defs/parallel"
+    },
+    {
+      "$ref": "#/$defs/comparison"
+    },
+    {
+      "$ref": "#/$defs/review"
+    }
+  ],
+  "$defs": {
+    "case": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1
+        },
+        "profile": {
+          "enum": [
+            "smoke",
+            "quick",
+            "standard",
+            "extended"
+          ]
+        },
+        "algorithm": {
+          "type": "string",
+          "minLength": 1
+        },
+        "precision": {
+          "type": "string",
+          "minLength": 1
+        },
+        "backend": {
+          "type": "string",
+          "minLength": 1
+        },
+        "parameters": {
+          "type": "object"
+        },
+        "input_digest": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "timed_scope": {
+          "type": "string",
+          "minLength": 1
+        },
+        "scored": {
+          "const": false
+        },
+        "estimated_bytes": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "id",
+        "revision",
+        "category",
+        "profile",
+        "algorithm",
+        "precision",
+        "backend",
+        "parameters",
+        "input_digest",
+        "timed_scope",
+        "scored",
+        "estimated_bytes"
+      ]
+    },
+    "environment": {
+      "type": "object",
+      "properties": {
+        "system": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "architecture": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cpu_model": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "python": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "packages": {
+          "type": "object",
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "logical_cpus": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ram_bytes": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "wsl": {
+          "type": "boolean"
+        },
+        "git": {
+          "type": "object",
+          "properties": {
+            "commit": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "dirty": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "commit",
+            "dirty"
+          ]
+        }
+      },
+      "required": [
+        "system",
+        "architecture",
+        "cpu_model",
+        "python",
+        "packages",
+        "logical_cpus",
+        "ram_bytes",
+        "wsl",
+        "git"
+      ]
+    },
+    "check": {
+      "type": "object",
+      "properties": {
+        "passed": {
+          "type": "boolean"
+        },
+        "warmup": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "passed",
+        "warmup"
+      ]
+    },
+    "singleRow": {
+      "type": "object",
+      "properties": {
+        "case": {
+          "$ref": "#/$defs/case"
+        },
+        "status": {
+          "enum": [
+            "passed",
+            "invalid",
+            "skipped",
+            "timeout",
+            "error"
+          ]
+        },
+        "requested_repeats": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "requested_warmup": {
+          "type": "boolean"
+        },
+        "requested_native_threads": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "worker_wall_s": {
+          "type": "number",
+          "minimum": 0
+        },
+        "timeout_s": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "times_s": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/check"
+          }
+        },
+        "median_s": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "required": [
+        "case",
+        "status",
+        "requested_repeats",
+        "requested_warmup",
+        "requested_native_threads",
+        "worker_wall_s",
+        "timeout_s"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "passed"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "required": [
+              "times_s",
+              "checks",
+              "median_s"
+            ],
+            "properties": {
+              "times_s": {
+                "minItems": 1
+              },
+              "checks": {
+                "minItems": 1,
+                "items": {
+                  "properties": {
+                    "passed": {
+                      "const": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "single": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "kind": {
+          "const": "single"
+        },
+        "started_unix_s": {
+          "type": "number",
+          "minimum": 0
+        },
+        "environment": {
+          "$ref": "#/$defs/environment"
+        },
+        "cases": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/singleRow"
+          }
+        }
+      },
+      "required": [
+        "schema_version",
+        "started_unix_s",
+        "environment",
+        "cases"
+      ]
+    },
+    "segment": {
+      "type": "object",
+      "properties": {
+        "segment": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "state": {
+          "enum": [
+            "running",
+            "crashed",
+            "completed",
+            "interrupted",
+            "failed",
+            "memory_skip",
+            "startup_failed"
+          ]
+        },
+        "elapsed_s": {
+          "type": "number",
+          "minimum": 0
+        },
+        "admission": {
+          "type": "object",
+          "properties": {
+            "requested_workers": {
+              "type": "string",
+              "minLength": 1
+            },
+            "resolved_requested_workers": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "workers": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "capped": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "requested_workers",
+            "resolved_requested_workers",
+            "workers",
+            "capped"
+          ]
+        }
+      },
+      "required": [
+        "segment",
+        "state",
+        "elapsed_s",
+        "admission"
+      ]
+    },
+    "configuration": {
+      "type": "object",
+      "properties": {
+        "requested_workers": {
+          "type": "string",
+          "minLength": 1
+        },
+        "segments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/segment"
+          }
+        },
+        "counts": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "attempted_jobs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "valid_jobs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "elapsed_s": {
+          "type": "number",
+          "minimum": 0
+        },
+        "valid_jobs_per_s": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "median_job_wall_s": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "complete": {
+          "type": "boolean"
+        },
+        "uninterrupted_uncapped_valid": {
+          "type": "boolean"
+        },
+        "rolling_windows": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object"
+          }
+        },
+        "scored": {
+          "const": false
+        }
+      },
+      "required": [
+        "requested_workers",
+        "segments",
+        "counts",
+        "attempted_jobs",
+        "valid_jobs",
+        "elapsed_s",
+        "valid_jobs_per_s",
+        "median_job_wall_s",
+        "complete",
+        "uninterrupted_uncapped_valid",
+        "rolling_windows",
+        "scored"
+      ]
+    },
+    "parallel": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "kind": {
+          "const": "parallel"
+        },
+        "id": {
+          "enum": [
+            "PS01",
+            "PS02",
+            "EN01",
+            "EN02"
+          ]
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "mode": {
+          "enum": [
+            "sweep",
+            "endurance"
+          ]
+        },
+        "case": {
+          "$ref": "#/$defs/case"
+        },
+        "variant_scheme": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "target_jobs": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "target_active_s": {
+          "anyOf": [
+            {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "threads_per_job": {
+          "const": 1
+        },
+        "timeout_s": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "worker_options": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "environment": {
+          "$ref": "#/$defs/environment"
+        },
+        "timed_scope": {
+          "enum": [
+            "cold-job-batch-wall-v1",
+            "warm-job-batch-wall-v1"
+          ]
+        },
+        "scored": {
+          "const": false
+        },
+        "configurations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/configuration"
+          }
+        }
+      },
+      "required": [
+        "schema_version",
+        "kind",
+        "id",
+        "revision",
+        "mode",
+        "case",
+        "variant_scheme",
+        "target_jobs",
+        "target_active_s",
+        "threads_per_job",
+        "timeout_s",
+        "worker_options",
+        "environment",
+        "timed_scope",
+        "scored",
+        "configurations"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "mode": {
+                "const": "sweep"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "id": {
+                "enum": [
+                  "PS01",
+                  "PS02"
+                ]
+              },
+              "target_jobs": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "target_active_s": {
+                "type": "null"
+              },
+              "variant_scheme": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "id": {
+                "enum": [
+                  "EN01",
+                  "EN02"
+                ]
+              },
+              "target_jobs": {
+                "type": "null"
+              },
+              "target_active_s": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "variant_scheme": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "id": {
+                "enum": [
+                  "PS02",
+                  "EN02"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "timed_scope": {
+                "const": "warm-job-batch-wall-v1"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "timed_scope": {
+                "const": "cold-job-batch-wall-v1"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "comparison": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "kind": {
+          "const": "comparison"
+        },
+        "source_kind": {
+          "enum": [
+            "single",
+            "parallel"
+          ]
+        },
+        "scored": {
+          "const": false
+        },
+        "reference_sha256": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "candidate_sha256": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reference_environment": {
+          "type": "object"
+        },
+        "candidate_environment": {
+          "type": "object"
+        },
+        "environment_differences": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "profile": {
+                "type": "string",
+                "minLength": 1
+              },
+              "relative_index": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "eligible_for_official_score": {
+                "const": false
+              }
+            },
+            "required": [
+              "id",
+              "profile",
+              "relative_index",
+              "eligible_for_official_score"
+            ]
+          }
+        },
+        "aggregates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "profile": {
+                "type": "string",
+                "minLength": 1
+              },
+              "group": {
+                "type": "string",
+                "minLength": 1
+              },
+              "matched": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "expected": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "relative_index": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "scored": {
+                "const": false
+              }
+            },
+            "required": [
+              "profile",
+              "group",
+              "matched",
+              "expected",
+              "relative_index",
+              "scored"
+            ]
+          }
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "required": [
+        "schema_version",
+        "kind",
+        "source_kind",
+        "scored",
+        "reference_sha256",
+        "candidate_sha256",
+        "reference_environment",
+        "candidate_environment",
+        "environment_differences",
+        "rows",
+        "aggregates",
+        "warnings"
+      ]
+    },
+    "review": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "kind": {
+          "const": "release-review"
+        },
+        "policy_version": {
+          "const": 1
+        },
+        "catalog_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "source_sha256": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source_kind": {
+          "enum": [
+            "single",
+            "parallel"
+          ]
+        },
+        "profile": {
+          "enum": [
+            "quick",
+            "standard",
+            "extended",
+            "smoke"
+          ]
+        },
+        "scope": {
+          "enum": [
+            "core-serial",
+            "parallel"
+          ]
+        },
+        "environment_reasons": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "policy_reasons": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "record_passes_review_checks": {
+                "type": "boolean"
+              },
+              "reasons": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "notes": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "official_eligible": {
+                "const": false
+              }
+            },
+            "required": [
+              "id",
+              "record_passes_review_checks",
+              "reasons",
+              "notes",
+              "official_eligible"
+            ]
+          }
+        },
+        "excluded": {
+          "type": "array"
+        },
+        "passes_recorded_review_checks": {
+          "type": "boolean"
+        },
+        "release_blockers": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "official_eligible": {
+          "const": false
+        },
+        "scored": {
+          "const": false
+        }
+      },
+      "required": [
+        "schema_version",
+        "kind",
+        "policy_version",
+        "catalog_sha256",
+        "source_sha256",
+        "source_kind",
+        "profile",
+        "scope",
+        "environment_reasons",
+        "notes",
+        "policy_reasons",
+        "rows",
+        "excluded",
+        "passes_recorded_review_checks",
+        "release_blockers",
+        "official_eligible",
+        "scored"
+      ]
+    }
+  }
+}
