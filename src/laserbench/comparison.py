@@ -103,6 +103,44 @@ def single_metric(row):
     return m,None
 
 
+def chemistry_path_signature(row):
+    """Conservative observed-path classification; not exact PySCF branch tracing."""
+    c=row["case"]
+    if c["id"] not in ("CH01","CH02") or c["profile"]!="standard" or c["revision"]<3:
+        return None,None
+    signatures=[]
+    methods=("rhf","rks") if c["id"]=="CH01" else ("rhf",)
+    for check in row["checks"]:
+        path=check.get("chemistry_path")
+        if not isinstance(path,dict):
+            return None,"chemistry_path_unobserved"
+        parts=[]
+        for method in methods:
+            record=path.get(method)
+            events=record.get("jk_cache_bytes") if isinstance(record,dict) else None
+            if not isinstance(events,list) or not events or not all(
+                    v is None or (type(v) is int and v>0) for v in events):
+                return None,"chemistry_path_unobserved"
+            present=[v is not None for v in events]
+            if any(present) and not all(present):
+                return None,"chemistry_path_mixed"
+            parts.append(method+":"+("cached" if all(present) else "uncached"))
+        if c["id"]=="CH02":
+            storage=path.get("mp2_ovov_storage")
+            if not isinstance(storage,list) or not storage or not all(
+                    v in ("numpy.ndarray","h5py._hl.dataset.Dataset") for v in storage):
+                return None,"chemistry_path_unobserved"
+            if any(v!=storage[0] for v in storage):
+                return None,"chemistry_path_mixed"
+            parts.append("mp2:"+("ndarray" if storage[0]=="numpy.ndarray" else "hdf5"))
+        signatures.append("; ".join(parts))
+    if not signatures:
+        return None,"chemistry_path_unobserved"
+    if any(s!=signatures[0] for s in signatures):
+        return None,"chemistry_path_varies_between_iterations"
+    return signatures[0],None
+
+
 def single_row(a,b):
     c=(a or b)["case"]
     row={"id":c["id"],"category":c["category"],"profile":c["profile"],
@@ -135,8 +173,17 @@ def single_row(a,b):
     elif ea or eb:
         row["reason"]=ea or eb
     else:
+        sa,pa=chemistry_path_signature(a)
+        sb,pb=chemistry_path_signature(b)
+        if c["category"]=="quantum-chemistry":
+            row["reference_chemistry_path"]=sa
+            row["candidate_chemistry_path"]=sb
+            if c["revision"]<3:
+                row["notes"].append("legacy_chemistry_path_unobserved")
         ratio=1000*row["reference"]/row["candidate"]
-        if not positive(ratio):
+        if pa or pb or sa!=sb:
+            row["reason"]=pa or pb or "incompatible_chemistry_path"
+        elif not positive(ratio):
             row["reason"]="invalid_ratio"
         else:
             row["relative_index"]=ratio
