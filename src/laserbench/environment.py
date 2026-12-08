@@ -58,7 +58,7 @@ def _git():
 
 def metadata():
     versions = {}
-    for pkg in ("laserbench", "numpy", "scipy", "pyscf", "threadpoolctl"):
+    for pkg in ("laserbench", "numpy", "scipy", "pyscf", "threadpoolctl", "psutil"):
         try:
             versions[pkg] = importlib.metadata.version(pkg)
         except importlib.metadata.PackageNotFoundError:
@@ -87,4 +87,11 @@ def peak_rss():
             return {"bytes": int(value) * 1024, "method": "getrusage_self_kib"}
     except (ImportError, OSError):
         pass
+    if sys.platform == "win32":
+        try:
+            import psutil
+            value = psutil.Process().memory_info().peak_wset
+            return {"bytes": int(value), "method": "windows_peak_working_set"}
+        except (ImportError, AttributeError, OSError):
+            pass
     return {"bytes": None, "method": None}
