@@ -58,7 +58,8 @@ def cases() -> tuple[Case, ...]:
     from .kernels import kernel_cases
     from .quantum_dynamics import quantum_cases
     from .optical_propagation import optical_cases
-    return _CASES + kernel_cases() + quantum_cases() + optical_cases()
+    from .parametric_optics import parametric_cases
+    return _CASES + kernel_cases() + quantum_cases() + optical_cases() + parametric_cases()
 
 
 def get_case(case_id: str, profile: str) -> Case:
