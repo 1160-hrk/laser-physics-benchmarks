@@ -18,5 +18,9 @@ Status labels: planned / in progress / implemented / verified. A stage is verifi
 
 Stages 1–4 plus a minimal sweep runner can provide an early desktop comparison before all optics and chemistry workloads are ready. Calibrate standard sizes on M4 Pro, then freeze; verify both platforms using the same case revision. Keep the first release CPU-focused. Later releases add GRAPE, advanced GNLSE, CCSD(T), optimized C++/Numba/GPU backends, curated machine results and optionally GitHub Pages.
 
+## Post-release: lab leaderboard
+
+Stage 11 (planned, after validated core release): optional self-hosted internal leaderboard with explicit result submission, version-compatible rankings, per-category and throughput views, and privacy/access controls. See [leaderboard proposal](docs/leaderboard.md). Deployment is not required for the first hardware comparison.
+
 ## Organization adoption
 Start with the personal private repository as the sole canonical source. Prefer transfer to the laboratory organization once ownership, access, licensing and maintenance are agreed. If the lab instead wants an independent downstream variant, document fork/upstream ownership and release synchronization. Avoid unsynchronized copies. Recheck connector permissions, CI policy, secrets, Pages, remote URLs and branch protections after transfer. Do not transfer, publish or change permissions without the owner explicitly requesting it.
