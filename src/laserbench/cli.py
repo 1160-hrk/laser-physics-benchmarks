@@ -47,6 +47,8 @@ def main(argv=None):
         q.add_argument("--resume",action="store_true")
         if command=="endurance":
             q.add_argument("--hours",type=float,default=8.)
+        else:
+            q.add_argument("--engine",choices=("cold","warm"),default="cold")
     c = sub.add_parser("compare")
     c.add_argument("reference",type=Path)
     c.add_argument("candidate",type=Path)
@@ -89,8 +91,9 @@ def main(argv=None):
         try:
             options = worker_options(args.workers)
             case = get_case(args.benchmark,args.profile)
-            if args.command=="sweep" and case.id!="QD01":
-                raise ValueError("PS01 currently supports QD01 only")
+            engine=getattr(args,"engine","cold")
+            if args.command=="sweep" and case.id not in (("QD01","QD02") if engine=="warm" else ("QD01",)):
+                raise ValueError("cold sweeps support QD01; warm sweeps support QD01 and QD02")
             if args.command=="endurance":
                 if len(options)!=1 or not math.isfinite(args.hours) or not 0<args.hours<=168:
                     raise ValueError("endurance requires one worker option and 0 < hours <= 168")
@@ -101,7 +104,7 @@ def main(argv=None):
                 raise ValueError("--resume requires the original --output")
             output = args.output or Path("results") / (
                 args.command+"-"+datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S-%fZ.json"))
-            result = run_parallel(args.command,case,options,target,args.timeout,output,args.resume)
+            result = run_parallel(args.command,case,options,target,args.timeout,output,args.resume,engine=engine)
         except (ValueError,OSError) as exc:
             p.error(str(exc))
         for row in result["configurations"]:
