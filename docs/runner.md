@@ -1,6 +1,6 @@
 # Infrastructure preview
 
-Stage 2 adds pinned numerical dependencies and five candidate numerical kernels; SM01 remains an unscored integer smoke case. Quick and standard profiles contain candidate numerical kernels; extended is not yet implemented. Install with `uv sync` (lock generation pending) or in a Python 3.12 virtual environment with `python -m pip install -e .`.
+Stage 3 adds three candidate quantum-dynamics cases to the five numerical kernels; SM01 remains an unscored integer smoke case. Quick and standard profiles contain candidate numerical kernels and quantum dynamics; extended is not yet implemented. Install with `uv sync` (lock generation pending) or in a Python 3.12 virtual environment with `python -m pip install -e .`.
 
     uv run laserbench list
     uv run laserbench info
