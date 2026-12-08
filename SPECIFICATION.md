@@ -35,6 +35,7 @@ Stable IDs below are planned, not claims of implementation. Full definitions and
 | NM04 | 1D and 2D FFT | fixed arrays and transform count |
 | NM05 | Streaming array operations | effective memory throughput |
 | PS01 | Independent parameter sweep | repeat a fixed set of physical jobs, worker scaling |
+| PS02 | Persistent-worker parameter sweep | pre-warmed QD01/QD02 processes, validated independent jobs |
 | EN01 | Endurance | repeat validated jobs, monitor sustained rate and failures |
 
 The initial release prioritizes QD01/QD03, NL01, OP03, LS02/LS03, CH01/CH02, QC01, NM01/NM02/NM04/NM05 and PS01. QD04 and QD02 are especially relevant to molecular physics. Advanced models are not blockers for the first desktop comparison.
