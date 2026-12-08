@@ -23,4 +23,6 @@ Initial proposed decisions (2026-12-08). Subject to maintainer review.
 
 | D016 | Keep instrumented chemistry phase timings separate from CH01/CH02 scores | Observe actual kernel method calls with nested wall/CPU timers, retain original validation, and label the diagnostic timing scope. Instrumentation perturbs timing and cannot prove native-library causality. |
 
+| D017 | Vary chemistry memory budget and process lifecycle in an unscored diagnostic before revising CH cases | Observed AO cache/storage path differences can confound CPU comparisons. Preserve original results and validate each new diagnostic iteration; memory estimates are heuristic. |
+
 Add new decisions with context, alternatives and consequences. Do not silently rewrite accepted historical decisions; supersede explicitly.
