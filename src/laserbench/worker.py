@@ -14,7 +14,10 @@ from .environment import peak_rss
 from .registry import get_case
 
 
-def execute(case, repeats, warmup):
+def execute(case, repeats, warmup, diagnostic=False):
+    if diagnostic:
+        from .chemistry_diagnostics import diagnostic_case
+        case=diagnostic_case(case)
     if case.backend == "pyscf":
         import importlib.util
         from importlib.metadata import version
@@ -49,7 +52,11 @@ def _with_thread_limits(case, repeats, warmup):
     else:
         context = nullcontext()
     with context:
-        return _execute(case, repeats, warmup, numerical)
+        result = _execute(case, repeats, warmup, numerical)
+        if case.timed_scope=="chemistry-instrumented-v1":
+            from .chemistry_diagnostics import build_metadata
+            result["diagnostic_build"]=build_metadata()
+        return result
 
 
 def _execute(case, repeats, warmup, numerical):
@@ -101,10 +108,11 @@ def main():
     p.add_argument("--repeats", type=int, required=True)
     p.add_argument("--warmup", type=int, choices=(0, 1), required=True)
     p.add_argument("--variant", type=int)
+    p.add_argument("--chemistry-diagnostic",action="store_true")
     a = p.parse_args()
     try:
         with redirect_stdout(sys.stderr):
-            result = execute(get_case(a.case, a.profile, variant=a.variant), a.repeats, bool(a.warmup))
+            result = execute(get_case(a.case, a.profile, variant=a.variant), a.repeats, bool(a.warmup), diagnostic=a.chemistry_diagnostic)
     except Exception as exc:
         # Avoid exposing private filesystem paths from exception messages.
         result = {"status": "error", "reason": type(exc).__name__,
