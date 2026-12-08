@@ -1,5 +1,8 @@
 """Offline reports from stored JSON; no execution or external web resources."""
 import csv
+import os
+import tempfile
+from pathlib import Path
 from html import escape
 from io import StringIO
 
@@ -102,3 +105,18 @@ def render(obj,format):
             'th{background:#e9eef4}tbody tr:nth-child(even){background:#f7f9fb}</style>'
             '<h1>'+escape(lines[0])+'</h1>'+summary+'<div class="scroll"><table><thead><tr>'+head+
             '</tr></thead><tbody>'+body+'</tbody></table></div></html>\n')
+
+
+def save_report(content,path):
+    path=Path(path)
+    path.parent.mkdir(parents=True,exist_ok=True)
+    temp=None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w",encoding="utf-8",newline="",
+                                         dir=path.parent,delete=False) as f:
+            temp=Path(f.name)
+            f.write(content)
+        os.replace(temp,path)
+    finally:
+        if temp is not None:
+            temp.unlink(missing_ok=True)
