@@ -21,4 +21,6 @@ Initial proposed decisions (2026-12-08). Subject to maintainer review.
 
 | D015 | Preserve PS01 cold-start workload; add PS02 warm-worker throughput | Process launch dominated preview sweeps; measure reusable-worker numerical workload separately, with identical batch scheduling and explicit startup cost. QD02 adds a heavier independent workload. |
 
+| D016 | Keep instrumented chemistry phase timings separate from CH01/CH02 scores | Observe actual kernel method calls with nested wall/CPU timers, retain original validation, and label the diagnostic timing scope. Instrumentation perturbs timing and cannot prove native-library causality. |
+
 Add new decisions with context, alternatives and consequences. Do not silently rewrite accepted historical decisions; supersede explicitly.

@@ -49,6 +49,12 @@ def main(argv=None):
             q.add_argument("--hours",type=float,default=8.)
         else:
             q.add_argument("--engine",choices=("cold","warm"),default="cold")
+    d = sub.add_parser("diagnose-chemistry")
+    d.add_argument("--profile",choices=("smoke","quick","standard"),default="standard")
+    d.add_argument("--threads",type=positive_int,default=1)
+    d.add_argument("--repeats",type=positive_int,default=3)
+    d.add_argument("--timeout",type=positive_int,default=1800)
+    d.add_argument("--output",type=Path)
     c = sub.add_parser("compare")
     c.add_argument("reference",type=Path)
     c.add_argument("candidate",type=Path)
@@ -58,6 +64,18 @@ def main(argv=None):
     q.add_argument("--format",choices=("html","csv","md"),default="html")
     q.add_argument("--output",type=Path)
     args = p.parse_args(argv)
+    if args.command=="diagnose-chemistry":
+        from .chemistry_diagnostics import run_diagnostics
+        output=args.output or Path("results") / (
+            "chemistry-diagnostic-"+datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S-%fZ.json"))
+        if output.exists():
+            p.error("output already exists; choose a new file")
+        result=run_diagnostics(args.profile,args.threads,args.repeats,args.timeout)
+        save_json(result,output)
+        for row in result["cases"]:
+            print(f"{row['case']['id']}: {row['status']}")
+        print(f"Diagnostic results (not scores): {output}")
+        return 0 if all(row["status"]=="passed" for row in result["cases"]) else 1
     if args.command in ("compare","report"):
         try:
             if args.output and args.output.exists():

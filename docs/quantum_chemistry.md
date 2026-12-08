@@ -22,3 +22,5 @@ Require converged HF/RKS, electron number from Tr(P S), MO orthogonality, orbita
 CCSD(T), TDDFT and larger basis sets are deferred until the core suite and memory/time budgets have been measured. Current chemistry cases are candidates, not leaderboard eligible. Reference and validation time can be significant. Windows compatibility and Apple Silicon execution are checked by CI before merge; local hardware calibration is separate.
 
 References: https://pyscf.org/user/scf, https://pyscf.org/user/mp.html, https://pyscf.org/user/install.html. See PySCF documentation for method and library citations if using these results in publications.
+
+For performance diagnosis without altering the original benchmarks, see [instrumented chemistry runs](chemistry_diagnostics.md).

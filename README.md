@@ -44,6 +44,10 @@ See [parallel sweeps and endurance](docs/parallel.md) for independent jobs, memo
 
 See [comparison and reports](docs/comparison.md). Use `laserbench compare results/mac.json results/windows.json --output results/comparison.json`, then `laserbench report results/comparison.json --format html --output results/comparison.html`. Indices are provisional until release calibration.
 
+## Chemistry diagnostics
+
+Use [instrumented chemistry runs](docs/chemistry_diagnostics.md) to investigate HF/DFT/MP2 phase costs and BLAS metadata separately from benchmark timings.
+
 ## Real-machine calibration
 
 See [the calibration procedure](docs/calibration.md) and the local bundle helper `scripts/calibrate.py`. Run only from the verified clean checkout with a committed `uv.lock`. No official hardware scores yet.

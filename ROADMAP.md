@@ -20,7 +20,7 @@ Stages 1–4 plus a minimal sweep runner can provide an early desktop comparison
 
 ## Stage 10 follow-up
 
-PS02 persistent-worker QD01/QD02 sweeps: implemented, CI pending. Preserve PS01 and EN01. See [warm sweeps](docs/warm_sweeps.md). Chemistry phase profiling, native BLAS verification and Extended workloads remain pending.
+PS02 persistent-worker QD01/QD02 sweeps: all ten CI jobs passed; real-machine calibration pending. Preserve PS01 and EN01. See [warm sweeps](docs/warm_sweeps.md). Chemistry phase profiling: implemented, CI pending. Native BLAS build/runtime metadata is collected by the diagnostic; effective runtime thread verification and Extended workloads remain pending.
 
 ## Post-release: lab leaderboard
 
