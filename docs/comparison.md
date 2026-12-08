@@ -20,3 +20,5 @@ JSON is authoritative; source file SHA-256 hashes identify the two inputs. HTML 
 Before release: real hardware calibration, stable reference snapshot, complete dependency lock, standard-size validation and formal schema/eligibility policy. Do not publish preview ratios as hardware scores.
 
 PS02 warm-worker sweeps use a distinct workload ID and timing scope; valid startup warm-up records are required for eligible comparisons. PS01-to-PS02 ratios are not emitted as hardware indices.
+
+The separate [release-review contract](release_review.md) defines a structural JSON Schema, catalog identity and recorded-data audit. It does not authorize official scores or replace manual provenance and scientific review.
