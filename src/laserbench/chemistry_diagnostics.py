@@ -34,10 +34,12 @@ class Timings:
             record["exclusive_wall_s"]+=max(0,dw-frame[0])/1e9
             record["exclusive_process_cpu_s"]+=max(0,dc-frame[1])/1e9
 
-    def instrument(self,stack,obj,attribute,name,observe=None):
+    def instrument(self,stack,obj,attribute,name,observe=None,before=None):
         original=getattr(obj,attribute)
         @wraps(original)
         def wrapped(*args,**kwargs):
+            if before is not None:
+                before()
             with self.phase(name):
                 result=original(*args,**kwargs)
             if observe is not None:
@@ -46,18 +48,31 @@ class Timings:
         stack.enter_context(patch.object(obj,attribute,wrapped))
 
 
-def scf_profile(mol,p,method,timing,details):
+def scf_profile(mol,p,method,timing,details,trace_memory=False):
     with timing.phase(method+".total"):
         with timing.phase(method+".construct"):
             mf=make_scf(mol,p,method)
         with ExitStack() as stack:
+            if trace_memory:
+                from .chemistry_memory import scf_snapshot
+                events=[]
+                details[method+"_memory"]={"before_kernel":scf_snapshot(mf),"get_jk_calls":events}
+                def before_jk():
+                    events.append({"before":scf_snapshot(mf)})
+                def after_jk(_):
+                    events[-1]["after"]=scf_snapshot(mf)
             for attr in ("get_init_guess","get_hcore","get_ovlp","get_jk","get_veff","eig"):
-                timing.instrument(stack,mf,attr,method+"."+attr)
+                if trace_memory and attr=="get_jk":
+                    timing.instrument(stack,mf,attr,method+"."+attr,after_jk,before_jk)
+                else:
+                    timing.instrument(stack,mf,attr,method+"."+attr)
             if method=="rks":
                 timing.instrument(stack,mf.grids,"build","rks.grid_build")
                 timing.instrument(stack,mf._numint,"nr_rks","rks.nr_rks")
             with timing.phase(method+".kernel"):
                 mf.kernel()
+            if trace_memory:
+                details[method+"_memory"]["after_kernel"]=scf_snapshot(mf)
         eri=getattr(mf,"_eri",None)
         details[method]={"converged":bool(mf.converged),
                          "cycles":int(mf.cycles) if getattr(mf,"cycles",None) is not None else None,
@@ -68,15 +83,15 @@ def scf_profile(mol,p,method,timing,details):
     return mf
 
 
-def diagnostic_compute(data,ident):
+def diagnostic_compute(data,ident,trace_memory=False):
     from pyscf import mp
     p,mol=data
     timer=Timings()
     details={}
     with timer.phase("compute.total"):
-        hf=scf_profile(mol,p,"rhf",timer,details)
+        hf=scf_profile(mol,p,"rhf",timer,details,trace_memory)
         if ident=="CH01":
-            ks=scf_profile(mol,p,"rks",timer,details)
+            ks=scf_profile(mol,p,"rks",timer,details,trace_memory)
             result=data,hf,ks
         else:
             solver=None
@@ -90,26 +105,47 @@ def diagnostic_compute(data,ident):
                     details["mp2_ovov_storage"]=(type(ovov).__module__+"."+type(ovov).__name__
                                                 if ovov is not None else None)
                     details["mp2_ovov_shape"]=[int(x) for x in ovov.shape] if hasattr(ovov,"shape") else None
+                if trace_memory:
+                    from .chemistry_memory import mp2_snapshot
+                    events=[]
+                    details["mp2_memory"]={"before_kernel":mp2_snapshot(solver),"ao2mo_calls":events}
+                    def before_ao2mo():
+                        events.append({"before":mp2_snapshot(solver)})
+                    def after_ao2mo(eris):
+                        observe(eris)
+                        events[-1]["after"]=mp2_snapshot(solver)
+                        events[-1]["ovov_storage"]=details["mp2_ovov_storage"]
                 with ExitStack() as stack:
-                    timer.instrument(stack,solver,"ao2mo","mp2.ao2mo",observe)
+                    if trace_memory:
+                        timer.instrument(stack,solver,"ao2mo","mp2.ao2mo",after_ao2mo,before_ao2mo)
+                    else:
+                        timer.instrument(stack,solver,"ao2mo","mp2.ao2mo",observe)
                     with timer.phase("mp2.kernel"):
                         solver.kernel(with_t2=True)
+                if trace_memory:
+                    details["mp2_memory"]["after_kernel"]=mp2_snapshot(solver)
                 details["mp2_ao2mo_observed"]=timer.phases.get("mp2.ao2mo",{}).get("calls",0)>0
             result=data,hf,solver
     return result,{"phases":timer.phases,"details":details}
 
 
-def diagnostic_case(case):
+def diagnostic_case(case,memory_mb=None):
     if case.id not in ("CH01","CH02") or case.backend!="pyscf":
         raise ValueError("chemistry diagnostics require CH01 or CH02")
+    if memory_mb is not None:
+        from .chemistry_memory import validate_budget
+        validate_budget(memory_mb)
+        case=replace(case,parameters={**case.parameters,"max_memory_mb":memory_mb},
+                     estimated_bytes=max(case.estimated_bytes,2*memory_mb*10**6))
     def compute(data):
-        return diagnostic_compute(data,case.id)
+        return diagnostic_compute(data,case.id,trace_memory=memory_mb is not None)
     def validate(value):
         result,profile=value
         check=case.validate(result)
         return {**check,"diagnostic":profile}
     return replace(case,compute=compute,validate=validate,scored=False,
-                   timed_scope="chemistry-instrumented-v1")
+                   timed_scope=("chemistry-instrumented-v1" if memory_mb is None else
+                                "chemistry-memory-instrumented-v1"))
 
 
 def build_metadata():
