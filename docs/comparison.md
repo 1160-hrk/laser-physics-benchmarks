@@ -18,3 +18,5 @@ Parallel comparison requires identical base case, variant scheme, revision, mode
 JSON is authoritative; source file SHA-256 hashes identify the two inputs. HTML is standalone with escaped text, no scripts or external assets; CSV and Markdown provide tabular exports. No network or automatic upload. Report inputs are limited to 64 MiB; reject duplicate JSON keys and invalid schema version. This is a preliminary application-level reader, not a full server-side schema validator or security boundary. Reports do not establish independently verified reference energies, library equivalence, hardware identity, or official scoring.
 
 Before release: real hardware calibration, stable reference snapshot, complete dependency lock, standard-size validation and formal schema/eligibility policy. Do not publish preview ratios as hardware scores.
+
+PS02 warm-worker sweeps use a distinct workload ID and timing scope; valid startup warm-up records are required for eligible comparisons. PS01-to-PS02 ratios are not emitted as hardware indices.
