@@ -20,11 +20,12 @@ class Case:
     validate: Callable[[Any], dict[str, Any]]
     scored: bool = False
     timed_scope: str = "compute-v1"
+    estimated_bytes: int = 0
 
     def metadata(self) -> dict[str, Any]:
         data = {k: getattr(self, k) for k in (
             "id", "revision", "category", "profile", "algorithm",
-            "precision", "backend", "parameters", "scored", "timed_scope"
+            "precision", "backend", "parameters", "scored", "timed_scope", "estimated_bytes"
         )}
         data["input_digest"] = sha256(json.dumps(
             self.parameters, sort_keys=True, separators=(",", ":"), allow_nan=False
@@ -54,7 +55,8 @@ _CASES = (
 
 
 def cases() -> tuple[Case, ...]:
-    return _CASES
+    from .kernels import kernel_cases
+    return _CASES + kernel_cases()
 
 
 def get_case(case_id: str, profile: str) -> Case:

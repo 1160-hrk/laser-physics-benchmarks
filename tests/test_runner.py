@@ -8,6 +8,8 @@ from dataclasses import replace
 
 from laserbench.registry import get_case
 from laserbench.runner import run_case, save_json
+from unittest.mock import patch
+from types import SimpleNamespace
 from laserbench.worker import execute
 
 
@@ -36,6 +38,12 @@ class RunnerTests(unittest.TestCase):
         result = run_case(self.case, timeout=0.000001)
         self.assertEqual(result["status"], "timeout")
 
+    def test_memory_skip(self):
+        with patch("psutil.virtual_memory", return_value=SimpleNamespace(available=100)):
+            result = run_case(replace(self.case, estimated_bytes=100))
+        self.assertEqual(result["status"], "skipped")
+        self.assertEqual(result["memory_budget_bytes"], 50)
+
     def test_json_and_cli(self):
         with tempfile.TemporaryDirectory() as root:
             output = Path(root) / "out.json"
@@ -50,7 +58,7 @@ class RunnerTests(unittest.TestCase):
 
     def test_unsupported_profile(self):
         proc = subprocess.run([sys.executable, "-m", "laserbench", "run",
-                               "--profile", "standard"], capture_output=True)
+                               "--profile", "extended"], capture_output=True)
         self.assertNotEqual(proc.returncode, 0)
 
 

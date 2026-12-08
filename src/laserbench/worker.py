@@ -1,6 +1,8 @@
 """Execute one case in a fresh process. JSON is the only stdout protocol."""
 import argparse
 import json
+import os
+from contextlib import nullcontext
 from statistics import median
 from time import perf_counter_ns
 
@@ -9,6 +11,22 @@ from .registry import get_case
 
 
 def execute(case, repeats, warmup):
+    numerical = case.category != "infrastructure"
+    if numerical:
+        # Load libraries outside the timed region and before applying pool limits.
+        import numpy
+        import scipy.fft
+        import scipy.sparse
+        from threadpoolctl import threadpool_limits
+        limit = int(os.environ.get("LASERBENCH_NATIVE_THREADS", "1"))
+        context = threadpool_limits(limits=limit)
+    else:
+        context = nullcontext()
+    with context:
+        return _execute(case, repeats, warmup, numerical)
+
+
+def _execute(case, repeats, warmup, numerical):
     timings = []
     checks = []
     setup = []
@@ -27,9 +45,17 @@ def execute(case, repeats, warmup):
             timings.append((t1 - t0) / 1e9)
             setup.append((t0 - start) / 1e9)
             validation.append((t2 - t1) / 1e9)
+        del prepared, value  # Do not retain arrays across repetitions.
         if check.get("passed") is not True:
             return {"status": "invalid", "reason": "numerical_validation_failed",
                     "checks": checks, "times_s": timings, "peak_rss": peak_rss()}
+    pools = []
+    if numerical:
+        from threadpoolctl import threadpool_info
+        pools = [{key: pool.get(key) for key in (
+            "user_api", "internal_api", "num_threads", "version",
+            "threading_layer", "architecture"
+        )} for pool in threadpool_info()]
     return {
         "status": "passed", "reason": None, "checks": checks,
         "times_s": timings, "median_s": median(timings),
@@ -37,6 +63,8 @@ def execute(case, repeats, warmup):
         "setup_times_s": setup, "validation_times_s": validation,
         "peak_rss": peak_rss(), "warmup": warmup,
         "effective_native_threads": None,
+        "native_threadpools": pools if numerical else None,
+        "requested_fft_workers": int(os.environ.get("LASERBENCH_NATIVE_THREADS", "1")) if case.id == "NM04" else None,
     }
 
 
