@@ -131,7 +131,7 @@ def execute_job(mode,case,index,timeout):
     job = job_for(mode,case,index)
     # Independent cold jobs: worker launch, preparation, validation and
     # teardown are in throughput, not just the solver's internal timer.
-    return run_case(job,repeats=1,threads=1,timeout=timeout,warmup=False)
+    return run_case(job,repeats=1,threads=1,timeout=timeout,warmup=False,isolate_interrupt=True)
 
 
 def config_summary(db,key,mode,target):
@@ -234,6 +234,12 @@ def execute_config(db,key,mode,case,target,timeout,stop):
 
 
 def run_parallel(mode,case,options,target,timeout,output,resume=False):
+    if mode not in ("sweep","endurance") or not options or timeout<=0:
+        raise ValueError("invalid parallel workload configuration")
+    if mode=="sweep" and (case.id!="QD01" or target!=int(target) or not 1<=target<=64):
+        raise ValueError("sweep requires QD01 and 1..64 jobs")
+    if mode=="endurance" and (len(options)!=1 or not math.isfinite(target) or target<=0):
+        raise ValueError("endurance requires one worker option and a positive finite budget")
     output=Path(output)
     output.parent.mkdir(parents=True,exist_ok=True)
     path=output.with_suffix(output.suffix+".sqlite3")
