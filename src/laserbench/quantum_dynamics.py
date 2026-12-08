@@ -37,7 +37,10 @@ def tdse_prepare(p):
     # In the interaction picture K is a fixed nearest-neighbor chain.
     d = np.linspace(-p["bandwidth"]/2, p["bandwidth"]/2,n)
     x = np.zeros(n,dtype=np.complex128)
-    x[n//2] = 1
+    if p.get("initial") == "distributed":
+        x = np.exp(0.13j*np.arange(n))/np.sqrt(n)
+    else:
+        x[n//2] = 1
     return p, d, diags(d,format="csr"), chain(n), x
 
 
@@ -55,27 +58,37 @@ def tdse_compute(data):
     return p,d,x,y,sol.success,sol.nfev,sol.njev,sol.nlu
 
 
+def real_rhs(t,y,data):
+    import numpy as np
+    p,d,diag,k,x = data
+    n = len(x)
+    phase = np.exp(1j*d*t)
+    z = y[:n]+1j*y[n:]
+    f = -1j*(d*z+envelope(t,p["duration"])*phase.conj()*(k@(phase*z)))
+    return np.concatenate((f.real,f.imag))
+
+
+def real_jacobian(t,data):
+    import numpy as np
+    from scipy.sparse import bmat, diags
+    p,d,diag,k,x = data
+    phase = np.exp(1j*d*t)
+    h = diag + envelope(t,p["duration"])*(diags(phase.conj())@k@diags(phase))
+    a = h.real
+    b = h.imag
+    return bmat([[b,a],[-a,b]],format="csc")
+
+
 def radau_compute(data):
     import numpy as np
     from scipy.integrate import solve_ivp
-    from scipy.sparse import bmat, diags
     p,d,diag,k,x = data
     n = len(x)
     t_end = p["duration"]
-    # Explicit sparse Jacobian of real/imaginary split.
-    def jac(t,y):
-        phase = np.exp(1j*d*t)
-        h = diag + envelope(t,t_end)*(diags(phase.conj())@k@diags(phase))
-        a = h.real
-        b = h.imag
-        return bmat([[b,a],[-a,b]],format="csc")
-    def rhs(t,y):
-        phase = np.exp(1j*d*t)
-        z = y[:n]+1j*y[n:]
-        f = -1j*(d*z+envelope(t,t_end)*phase.conj()*(k@(phase*z)))
-        return np.concatenate((f.real,f.imag))
-    sol = solve_ivp(rhs,(0,t_end),np.concatenate((x.real,x.imag)),
-                    method="Radau",jac=jac,rtol=p["rtol"],atol=p["atol"],t_eval=[t_end])
+    sol = solve_ivp(lambda t,y:real_rhs(t,y,data),(0,t_end),
+                    np.concatenate((x.real,x.imag)),method="Radau",
+                    jac=lambda t,y:real_jacobian(t,data),
+                    rtol=p["rtol"],atol=p["atol"],t_eval=[t_end])
     y = sol.y[:n,-1]+1j*sol.y[n:,-1] if sol.success else None
     return p,d,x,y,sol.success,sol.nfev,sol.njev,sol.nlu
 
@@ -173,7 +186,7 @@ def quantum_cases():
                           "sparse-tdse-dop853","complex128","scipy",
                           p,tdse_prepare,tdse_compute,tdse_validate,
                           estimated_bytes=4096*n))
-        p = {"n":nr,"duration":t,"bandwidth":bw,
+        p = {"n":nr,"duration":t,"bandwidth":bw,"initial":"distributed",
              "rtol":1e-7,"atol":1e-9,"validation_tol":2e-5}
         cases.append(Case("QD02",1,"quantum-dynamics",profile,
                           "real-split-sparse-radau","float64","scipy",
