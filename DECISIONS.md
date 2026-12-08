@@ -20,3 +20,5 @@ Initial proposed decisions (2026-12-08). Subject to maintainer review.
 | D014 | English repository documentation | Supports international collaboration and future organization ownership; maintainer may revise |
 
 Add new decisions with context, alternatives and consequences. Do not silently rewrite accepted historical decisions; supersede explicitly.
+
+| D015 | Preserve PS01 cold-start workload; add PS02 warm-worker throughput | Process launch dominated preview sweeps; measure reusable-worker numerical workload separately, with identical batch scheduling and explicit startup cost. QD02 adds a heavier independent workload. |
