@@ -1,6 +1,6 @@
 """PS01 independent TDSE sweeps and EN01 endurance; local transactional journal."""
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import contextmanager, ExitStack
 import json
 import math
 import os
@@ -13,6 +13,7 @@ from statistics import median
 from .environment import metadata
 from .registry import get_case
 from .runner import run_case,save_json
+from .warm_pool import WarmPool, ProtocolError
 
 PROFILE_JOBS = {"smoke": 4, "quick": 32, "standard": 64}
 WORKER_HEADROOM = 384 * 1024**2
@@ -172,7 +173,7 @@ def config_summary(db,key,mode,target):
             "rolling_windows":windows,"scored":False}
 
 
-def execute_config(db,key,mode,case,target,timeout,stop):
+def execute_config(db,key,mode,case,target,timeout,stop,engine="cold"):
     prior=config_summary(db,key,mode,target)
     if prior["complete"] or stop[0]:
         return
@@ -196,9 +197,22 @@ def execute_config(db,key,mode,case,target,timeout,stop):
     elapsed=0.
     batch=0
     failed=False
-    # Batch barriers intentionally make resume and fixed-work timing simple.
-    # The parent threads only launch fresh numerical subprocesses.
-    with ThreadPoolExecutor(max_workers=workers) as pool:
+    # Preserve the batch schedule across engines. Only the worker lifecycle differs.
+    with ExitStack() as stack:
+        if engine=="warm":
+            try:
+                pool=stack.enter_context(WarmPool(case,workers,timeout))
+            except (OSError,TimeoutError,ProtocolError) as exc:
+                admit["startup_error"]=type(exc).__name__
+                with db:
+                    db.execute("UPDATE segments SET state='startup_failed',admission=? WHERE id=?",
+                               (dumps(admit),sid))
+                return
+            admit["warm_pool_startup"]=pool.startup
+            with db:
+                db.execute("UPDATE segments SET admission=? WHERE id=?",(dumps(admit),sid))
+        else:
+            pool=stack.enter_context(ThreadPoolExecutor(max_workers=workers))
         while not stop[0]:
             if remaining is not None:
                 ids=sorted(remaining)[:workers]
@@ -209,8 +223,11 @@ def execute_config(db,key,mode,case,target,timeout,stop):
             if not ids:
                 break
             started=perf_counter()
-            futures=[pool.submit(execute_job,mode,case,i,timeout) for i in ids]
-            results=[f.result() for f in futures]
+            if engine=="warm":
+                results=pool.batch(ids)
+            else:
+                futures=[pool.submit(execute_job,mode,case,i,timeout) for i in ids]
+                results=[f.result() for f in futures]
             dt=perf_counter()-started
             elapsed+=dt
             valid=sum(r["status"]=="passed" for r in results)
@@ -233,11 +250,14 @@ def execute_config(db,key,mode,case,target,timeout,stop):
         db.execute("UPDATE segments SET state=? WHERE id=?",(state,sid))
 
 
-def run_parallel(mode,case,options,target,timeout,output,resume=False):
+def run_parallel(mode,case,options,target,timeout,output,resume=False,engine="cold"):
     if mode not in ("sweep","endurance") or not options or timeout<=0:
         raise ValueError("invalid parallel workload configuration")
-    if mode=="sweep" and (case.id!="QD01" or target!=int(target) or not 1<=target<=64):
-        raise ValueError("sweep requires QD01 and 1..64 jobs")
+    if engine not in ("cold","warm") or (engine=="warm" and mode!="sweep"):
+        raise ValueError("warm engine is supported for sweeps only")
+    supported=("QD01","QD02") if engine=="warm" else ("QD01",)
+    if mode=="sweep" and (case.id not in supported or target!=int(target) or not 1<=target<=64):
+        raise ValueError("sweep requires a supported case and 1..64 jobs")
     if mode=="endurance" and (len(options)!=1 or not math.isfinite(target) or target<=0):
         raise ValueError("endurance requires one worker option and a positive finite budget")
     output=Path(output)
@@ -246,18 +266,20 @@ def run_parallel(mode,case,options,target,timeout,output,resume=False):
     if not resume and output.exists():
         raise ValueError("output exists; choose a new file")
     env=metadata()
-    manifest={"schema_version":1,"kind":"parallel","id":"PS01" if mode=="sweep" else "EN01",
+    manifest={"schema_version":1,"kind":"parallel","id":("PS02" if engine=="warm" else "PS01") if mode=="sweep" else "EN01",
               "revision":1,"mode":mode,"case":case.metadata(),
-              "variant_scheme":"qd01-bandwidth-duration-v1" if mode=="sweep" else None,
+              "variant_scheme":("qd02-relative-bandwidth-duration-v1" if case.id=="QD02" else
+                                "qd01-bandwidth-duration-v1") if mode=="sweep" else None,
               "target_jobs":int(target) if mode=="sweep" else None,
               "target_active_s":float(target) if mode=="endurance" else None,
               "threads_per_job":1,"timeout_s":timeout,"worker_options":options,
-              "environment":env,"timed_scope":"cold-job-batch-wall-v1","scored":False}
+              "environment":env,"timed_scope":("warm-job-batch-wall-v1" if engine=="warm" else
+                                               "cold-job-batch-wall-v1"),"scored":False}
     with exclusive(path),stop_on_interrupt() as stop:
         db=open_journal(path,manifest,resume)
         try:
             for key in options:
-                execute_config(db,key,mode,case,target,timeout,stop)
+                execute_config(db,key,mode,case,target,timeout,stop,engine)
                 if stop[0]:
                     break
             summaries=[config_summary(db,key,mode,target) for key in options]
