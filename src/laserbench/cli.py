@@ -53,4 +53,10 @@ def main(argv=None):
     for item in result["cases"]:
         print(f"{item['case']['id']}: {item['status']}")
     print(f"Results: {output}")
-    return 0 if all(x["status"] == "passed" for x in result["cases"]) else 1
+    items = result["cases"]
+    optional_reasons = {"optional_pyscf_not_installed", "optional_pyscf_version_mismatch"}
+    if any(x["status"] not in ("passed", "skipped") or
+           (x["status"] == "skipped" and x.get("reason") not in optional_reasons)
+           for x in items):
+        return 1
+    return 0 if any(x["status"] == "passed" for x in items) else 2
