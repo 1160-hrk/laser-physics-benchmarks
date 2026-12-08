@@ -16,6 +16,7 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument("case",choices=("QD01","QD02"))
     p.add_argument("profile",choices=("smoke","quick","standard"))
+    p.add_argument("--fixed",action="store_true")
     a=p.parse_args()
     try:
         # Import once, before any timed job, and retain limits for the process lifetime.
@@ -37,7 +38,7 @@ def main():
                 index=request["variant"]
                 try:
                     with redirect_stdout(sys.stderr):
-                        case=get_case(a.case,a.profile,variant=index)
+                        case=get_case(a.case,a.profile,variant=None if a.fixed else index)
                         result=_execute(case,1,False,True)
                     result["case"]=case.metadata()
                 except Exception as exc:

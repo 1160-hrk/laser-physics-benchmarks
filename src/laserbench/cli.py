@@ -47,8 +47,7 @@ def main(argv=None):
         q.add_argument("--resume",action="store_true")
         if command=="endurance":
             q.add_argument("--hours",type=float,default=8.)
-        else:
-            q.add_argument("--engine",choices=("cold","warm"),default="cold")
+        q.add_argument("--engine",choices=("cold","warm"),default="cold")
     d = sub.add_parser("diagnose-chemistry")
     d.add_argument("--profile",choices=("smoke","quick","standard"),default="standard")
     d.add_argument("--threads",type=positive_int,default=1)

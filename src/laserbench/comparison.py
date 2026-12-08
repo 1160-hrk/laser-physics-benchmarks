@@ -198,7 +198,7 @@ def parallel_identity(obj):
     for key in ("id","revision","mode","variant_scheme","target_jobs","target_active_s",
                 "threads_per_job","timeout_s","timed_scope"):
         require(key in obj,"incomplete parallel identity")
-    require((obj["id"],obj["mode"]) in (("PS01","sweep"),("PS02","sweep"),("EN01","endurance")),"unknown parallel mode")
+    require((obj["id"],obj["mode"]) in (("PS01","sweep"),("PS02","sweep"),("EN01","endurance"),("EN02","endurance")),"unknown parallel mode")
     require(obj["threads_per_job"]==1 and positive(obj["timeout_s"]),"invalid parallel policy")
     require(positive(obj["target_jobs"] if obj["mode"]=="sweep" else obj["target_active_s"]),
             "invalid parallel target")
@@ -242,7 +242,7 @@ def parallel_metric(obj,row):
         or (row["requested_workers"]!="auto" and workers!=int(row["requested_workers"]))
         or not positive(s.get("elapsed_s")) or not math.isclose(elapsed,s["elapsed_s"],rel_tol=1e-12)):
         return None,None,"invalid_admission_or_segment"
-    if obj["id"]=="PS02":
+    if obj["id"] in ("PS02","EN02"):
         startup=admit.get("warm_pool_startup")
         records=startup.get("workers") if isinstance(startup,dict) else None
         if (not isinstance(records,list) or len(records)!=workers

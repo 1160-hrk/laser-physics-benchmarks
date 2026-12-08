@@ -14,6 +14,7 @@ from .environment import metadata
 from .registry import get_case
 from .runner import run_case,save_json
 from .warm_pool import WarmPool, ProtocolError
+from .endurance_monitor import snapshot, record_sample, summarize_samples, SAMPLE_INTERVAL_S
 
 PROFILE_JOBS = {"smoke": 4, "quick": 32, "standard": 64}
 WORKER_HEADROOM = 384 * 1024**2
@@ -104,6 +105,9 @@ def open_journal(path,manifest,resume):
             config TEXT NOT NULL, job INTEGER NOT NULL, segment INTEGER NOT NULL,
             result TEXT NOT NULL, status TEXT NOT NULL, wall REAL NOT NULL,
             PRIMARY KEY(config,job));
+        CREATE TABLE IF NOT EXISTS endurance_samples (
+            segment INTEGER NOT NULL, sample INTEGER NOT NULL, data TEXT NOT NULL,
+            PRIMARY KEY(segment,sample));
         CREATE TABLE IF NOT EXISTS batches (
             segment INTEGER NOT NULL, batch INTEGER NOT NULL, elapsed REAL NOT NULL,
             valid INTEGER NOT NULL, attempted INTEGER NOT NULL,
@@ -165,12 +169,16 @@ def config_summary(db,key,mode,target):
     complete=(attempted==target if mode=="sweep" else elapsed>=target)
     clean=(len(segments)==1 and segments[0]["state"]=="completed"
            and not segments[0]["admission"]["capped"] and attempted==valid and valid>0)
-    return {"requested_workers":key,"segments":segments,"counts":counts,
+    summary={"requested_workers":key,"segments":segments,"counts":counts,
             "attempted_jobs":attempted,"valid_jobs":valid,"elapsed_s":elapsed,
             "valid_jobs_per_s":valid/elapsed if elapsed>0 else None,
             "median_job_wall_s":median(latency) if latency else None,
             "complete":complete,"uninterrupted_uncapped_valid":bool(complete and clean),
             "rolling_windows":windows,"scored":False}
+    samples=summarize_samples(db,key)
+    if samples is not None:
+        summary["resource_monitor"]=samples
+    return summary
 
 
 def execute_config(db,key,mode,case,target,timeout,stop,engine="cold"):
@@ -197,11 +205,12 @@ def execute_config(db,key,mode,case,target,timeout,stop,engine="cold"):
     elapsed=0.
     batch=0
     failed=False
+    monitored=engine=="warm" and mode=="endurance"
     # Preserve the batch schedule across engines. Only the worker lifecycle differs.
     with ExitStack() as stack:
         if engine=="warm":
             try:
-                pool=stack.enter_context(WarmPool(case,workers,timeout))
+                pool=stack.enter_context(WarmPool(case,workers,timeout,fixed=mode=="endurance"))
             except (OSError,TimeoutError,ProtocolError) as exc:
                 admit["startup_error"]=type(exc).__name__
                 with db:
@@ -213,6 +222,11 @@ def execute_config(db,key,mode,case,target,timeout,stop,engine="cold"):
                 db.execute("UPDATE segments SET admission=? WHERE id=?",(dumps(admit),sid))
         else:
             pool=stack.enter_context(ThreadPoolExecutor(max_workers=workers))
+        if monitored:
+            sample_index=0
+            last_sample=perf_counter()
+            record_sample(db,sid,sample_index,snapshot(pool,total,prior["valid_jobs"],"start"))
+            sample_index+=1
         while not stop[0]:
             if remaining is not None:
                 ids=sorted(remaining)[:workers]
@@ -239,11 +253,19 @@ def execute_config(db,key,mode,case,target,timeout,stop,engine="cold"):
                 db.execute("UPDATE segments SET elapsed=? WHERE id=?",(elapsed,sid))
             batch+=1
             next_index+=len(ids)
+            if monitored and perf_counter()-last_sample>=SAMPLE_INTERVAL_S:
+                count=next_index-len(ids)+valid
+                record_sample(db,sid,sample_index,snapshot(pool,total+elapsed,count,"periodic"))
+                sample_index+=1
+                last_sample=perf_counter()
             if remaining is not None:
                 remaining.difference_update(ids)
             if valid!=len(ids):
                 failed=True
                 break
+        if monitored:
+            count=db.execute("SELECT count(*) FROM jobs WHERE config=? AND status='passed'",(key,)).fetchone()[0]
+            record_sample(db,sid,sample_index,snapshot(pool,total+elapsed,count,"end"))
     complete=(not remaining if remaining is not None else total+elapsed>=target)
     state="failed" if failed else "interrupted" if stop[0] else "completed" if complete else "interrupted"
     with db:
@@ -253,8 +275,10 @@ def execute_config(db,key,mode,case,target,timeout,stop,engine="cold"):
 def run_parallel(mode,case,options,target,timeout,output,resume=False,engine="cold"):
     if mode not in ("sweep","endurance") or not options or timeout<=0:
         raise ValueError("invalid parallel workload configuration")
-    if engine not in ("cold","warm") or (engine=="warm" and mode!="sweep"):
-        raise ValueError("warm engine is supported for sweeps only")
+    if engine not in ("cold","warm"):
+        raise ValueError("unknown worker engine")
+    if engine=="warm" and case.id not in ("QD01","QD02"):
+        raise ValueError("warm engine supports QD01 and QD02 only")
     supported=("QD01","QD02") if engine=="warm" else ("QD01",)
     if mode=="sweep" and (case.id not in supported or target!=int(target) or not 1<=target<=64):
         raise ValueError("sweep requires a supported case and 1..64 jobs")
@@ -266,7 +290,7 @@ def run_parallel(mode,case,options,target,timeout,output,resume=False,engine="co
     if not resume and output.exists():
         raise ValueError("output exists; choose a new file")
     env=metadata()
-    manifest={"schema_version":1,"kind":"parallel","id":("PS02" if engine=="warm" else "PS01") if mode=="sweep" else "EN01",
+    manifest={"schema_version":1,"kind":"parallel","id":("PS02" if engine=="warm" else "PS01") if mode=="sweep" else ("EN02" if engine=="warm" else "EN01"),
               "revision":1,"mode":mode,"case":case.metadata(),
               "variant_scheme":("qd02-relative-bandwidth-duration-v1" if case.id=="QD02" else
                                 "qd01-bandwidth-duration-v1") if mode=="sweep" else None,
@@ -275,6 +299,8 @@ def run_parallel(mode,case,options,target,timeout,output,resume=False,engine="co
               "threads_per_job":1,"timeout_s":timeout,"worker_options":options,
               "environment":env,"timed_scope":("warm-job-batch-wall-v1" if engine=="warm" else
                                                "cold-job-batch-wall-v1"),"scored":False}
+    if manifest["id"]=="EN02":
+        manifest["resource_sample_interval_s"]=SAMPLE_INTERVAL_S
     with exclusive(path),stop_on_interrupt() as stop:
         db=open_journal(path,manifest,resume)
         try:

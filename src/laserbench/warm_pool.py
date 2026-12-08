@@ -17,9 +17,10 @@ class ProtocolError(Exception):
 
 
 class WarmWorker:
-    def __init__(self,case,timeout):
+    def __init__(self,case,timeout,fixed=False):
         self.case=case
         self.timeout=timeout
+        self.fixed=fixed
         self.messages=Queue()
         self.process=None
         self.reader=None
@@ -31,8 +32,11 @@ class WarmWorker:
         group=({"creationflags":subprocess.CREATE_NEW_PROCESS_GROUP}
                if os.name=="nt" else {"start_new_session":True})
         start=perf_counter()
+        cmd=[sys.executable,"-m","laserbench.warm_worker",self.case.id,self.case.profile]
+        if self.fixed:
+            cmd.append("--fixed")
         self.process=subprocess.Popen(
-            [sys.executable,"-m","laserbench.warm_worker",self.case.id,self.case.profile],
+            cmd,
             env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
             text=True,encoding="utf-8",errors="strict",bufsize=1,**group)
         self.reader=Thread(target=self._read,daemon=True)
@@ -65,7 +69,7 @@ class WarmWorker:
         return value
 
     def run(self,index):
-        case=get_case(self.case.id,self.case.profile,variant=index)
+        case=get_case(self.case.id,self.case.profile,variant=None if self.fixed else index)
         started=perf_counter()
         try:
             self.process.stdin.write(json.dumps({"variant":index})+"\n")
@@ -117,8 +121,8 @@ class WarmWorker:
 
 class WarmPool:
     """One reusable child per slot; no timed imports, no hidden retries."""
-    def __init__(self,case,workers,timeout):
-        self.workers=[WarmWorker(case,timeout) for _ in range(workers)]
+    def __init__(self,case,workers,timeout,fixed=False):
+        self.workers=[WarmWorker(case,timeout,fixed=fixed) for _ in range(workers)]
         self.executor=None
         self.startup=None
 

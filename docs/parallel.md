@@ -23,3 +23,5 @@ JSON summary plus adjacent .json.sqlite3 journal. SQLite commits each completed 
 The checkpoint schema is preliminary and distinct from normal single-run JSON. The next stage will add comparison/reporting. Neither batch throughput nor CI timing is an official hardware score.
 
 For the separate persistent-worker PS02 protocol, see [warm sweeps](warm_sweeps.md). Existing PS01 and EN01 results retain their original identity.
+
+For persistent-worker endurance with batch-boundary resource observations, see [EN02](warm_endurance.md).
