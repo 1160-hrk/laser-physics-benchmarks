@@ -19,6 +19,19 @@ class KernelTests(unittest.TestCase):
                 self.assertFalse(result["case"]["scored"])
                 self.assertIsNotNone(result["native_threadpools"])
 
+    def test_corrupted_output_rejected(self):
+        import numpy as np
+        from laserbench.registry import get_case
+        case = get_case("NM01", "smoke")
+        a, b, c = case.compute(case.prepare(case.parameters))
+        self.assertFalse(case.validate((a, b, c + 1))["passed"])
+        case = get_case("NM03", "smoke")
+        x, y = case.compute(case.prepare(case.parameters))
+        self.assertFalse(case.validate((x, np.zeros_like(y)))["passed"])
+        case = get_case("NM05", "smoke")
+        b, c, a, iterations = case.compute(case.prepare(case.parameters))
+        self.assertFalse(case.validate((b, c, a + 1, iterations))["passed"])
+
     def test_profile_sizes_fixed(self):
         for case in cases():
             if case.category == "numerical-kernels":
