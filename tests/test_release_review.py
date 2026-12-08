@@ -60,3 +60,29 @@ class ReviewTests(unittest.TestCase):
             self.assertEqual(r["source_sha256"],hashlib.sha256(p.read_bytes()).hexdigest())
             self.assertFalse(r["official_eligible"])
             self.assertEqual(main(["catalog","--output",str(Path(d)/"catalog.json")]),0)
+
+    def test_parallel_complete_coverage(self):
+        from laserbench.registry import get_case
+        options=["1","2","4","8","auto"]
+        report={"schema_version":1,"kind":"parallel","id":"PS01","revision":1,
+                "mode":"sweep","case":get_case("QD01","standard").metadata(),
+                "variant_scheme":"qd01-bandwidth-duration-v1","target_jobs":64,
+                "target_active_s":None,"threads_per_job":1,"timeout_s":1800,
+                "timed_scope":"cold-job-batch-wall-v1","worker_options":options,
+                "environment":fixture()["environment"],"configurations":[]}
+        for key in options:
+            workers=8 if key=="auto" else int(key)
+            report["configurations"].append({"requested_workers":key,"complete":True,
+                "uninterrupted_uncapped_valid":True,"valid_jobs":64,"attempted_jobs":64,
+                "counts":{"passed":64},"elapsed_s":32.,"valid_jobs_per_s":2.,
+                "segments":[{"state":"completed","elapsed_s":32.,
+                    "admission":{"workers":workers,"requested_workers":key,
+                                 "resolved_requested_workers":workers,"capped":False}}]})
+        self.assertTrue(audit(report)["passes_recorded_review_checks"])
+        for mutation in ("missing","capped","target","scope"):
+            bad=copy.deepcopy(report)
+            if mutation=="missing": bad["configurations"].pop()
+            if mutation=="capped": bad["configurations"][0]["segments"][0]["admission"]["capped"]=True
+            if mutation=="target": bad["target_jobs"]=32
+            if mutation=="scope": bad["timed_scope"]="warm-job-batch-wall-v1"
+            self.assertFalse(audit(bad)["passes_recorded_review_checks"])
