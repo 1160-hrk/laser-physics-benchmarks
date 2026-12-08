@@ -4,7 +4,7 @@ Reproducible scientific computing benchmarks for laser physics, nonlinear optics
 
 ## Status
 
-Stage 6: laser-dynamics calibration preview. The runner, numerical kernels, quantum dynamics, optical propagation and parametric-optics smoke tests passed three-OS CI. Three laser-dynamics cases are added pending validation; no official hardware scores yet. See [quantum dynamics](docs/quantum_dynamics.md), [optical propagation](docs/optical_propagation.md), [parametric optics](docs/parametric_optics.md) and [laser dynamics](docs/laser_dynamics.md). See [runner instructions](docs/runner.md) and [kernel definitions](docs/numerical_kernels.md).
+Stage 7: optional quantum-chemistry calibration preview. The runner, numerical kernels, quantum dynamics, optical propagation and parametric-optics smoke tests passed three-OS CI. Laser-dynamics smoke tests also passed three-OS CI. Two optional quantum-chemistry cases (RHF/RKS and MP2) are added pending validation; no official hardware scores yet. See [quantum dynamics](docs/quantum_dynamics.md), [optical propagation](docs/optical_propagation.md), [parametric optics](docs/parametric_optics.md) and [laser dynamics](docs/laser_dynamics.md). See [quantum chemistry](docs/quantum_chemistry.md), [runner instructions](docs/runner.md) and [kernel definitions](docs/numerical_kernels.md).
 
 ## Goals
 
@@ -36,6 +36,6 @@ This checks installation and result recording, not CPU performance. For candidat
 
 ## Initial target
 
-Compare a 14-core M4 Pro MacBook Pro with an older Windows desktop, using validated identical workloads. The first release will focus on CPU reference implementations. Optional chemistry and optimized backends will be introduced without making them prerequisites for basic benchmarks.
+Compare a 14-core M4 Pro MacBook Pro with an older Windows desktop, using validated identical workloads. The first release will focus on CPU reference implementations. Optional chemistry is available via the chemistry extra; optimized backends will follow without making them prerequisites for basic benchmarks.
 
 Results remain local by default. Public release and organization migration require maintainer approval.
