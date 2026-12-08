@@ -69,6 +69,22 @@ def main(argv=None):
     audit_parser.add_argument("input",type=Path)
     audit_parser.add_argument("--profile",choices=("quick","standard","extended"))
     audit_parser.add_argument("--output",type=Path)
+    collection_parser=sub.add_parser("collection")
+    from .collection import DEFAULT_DB
+    collection_parser.add_argument("--db",type=Path,default=DEFAULT_DB)
+    collection_sub=collection_parser.add_subparsers(dest="operation",required=True)
+    add_parser=collection_sub.add_parser("add")
+    add_parser.add_argument("input",type=Path)
+    add_parser.add_argument("--alias",required=True)
+    list_parser=collection_sub.add_parser("list")
+    list_parser.add_argument("--alias")
+    compare_parser=collection_sub.add_parser("compare")
+    compare_parser.add_argument("reference")
+    compare_parser.add_argument("candidate")
+    compare_parser.add_argument("--output",type=Path,required=True)
+    export_parser=collection_sub.add_parser("export")
+    export_parser.add_argument("digest")
+    export_parser.add_argument("--output",type=Path,required=True)
     c = sub.add_parser("compare")
     c.add_argument("reference",type=Path)
     c.add_argument("candidate",type=Path)
@@ -78,6 +94,29 @@ def main(argv=None):
     q.add_argument("--format",choices=("html","csv","md"),default="html")
     q.add_argument("--output",type=Path)
     args = p.parse_args(argv)
+    if args.command=="collection":
+        import sqlite3
+        from .collection import add,list_records,compare_records,export_record
+        try:
+            if args.operation=="add":
+                result=add(args.input,args.alias,args.db)
+            elif args.operation=="list":
+                result=list_records(args.db,args.alias)
+            elif args.operation=="compare":
+                if args.output.exists():
+                    raise ValueError("output already exists; choose a new file")
+                result=compare_records(args.reference,args.candidate,args.db)
+                save_json(result,args.output)
+                print(f"Provisional comparison: {args.output}")
+                return 0 if any(r["relative_index"] is not None for r in result["rows"]) else 2
+            else:
+                export_record(args.digest,args.output,args.db)
+                print(f"Original result: {args.output}")
+                return 0
+            print(json.dumps(result,indent=2,allow_nan=False))
+            return 0
+        except (ValueError,OSError,TypeError,KeyError,OverflowError,AttributeError,sqlite3.Error) as exc:
+            p.error(str(exc))
     if args.command in ("catalog","audit"):
         from .release_review import catalog,audit
         try:
