@@ -14,10 +14,12 @@ from .environment import peak_rss
 from .registry import get_case
 
 
-def execute(case, repeats, warmup, diagnostic=False):
+def execute(case, repeats, warmup, diagnostic=False, diagnostic_memory_mb=None):
+    if diagnostic_memory_mb is not None and not diagnostic:
+        raise ValueError("memory override requires chemistry diagnostics")
     if diagnostic:
         from .chemistry_diagnostics import diagnostic_case
-        case=diagnostic_case(case)
+        case=diagnostic_case(case,diagnostic_memory_mb)
     if case.backend == "pyscf":
         import importlib.util
         from importlib.metadata import version
@@ -53,7 +55,7 @@ def _with_thread_limits(case, repeats, warmup):
         context = nullcontext()
     with context:
         result = _execute(case, repeats, warmup, numerical)
-        if case.timed_scope=="chemistry-instrumented-v1":
+        if case.timed_scope in ("chemistry-instrumented-v1","chemistry-memory-instrumented-v1"):
             from .chemistry_diagnostics import build_metadata
             result["diagnostic_build"]=build_metadata()
         return result
@@ -64,21 +66,36 @@ def _execute(case, repeats, warmup, numerical):
     checks = []
     setup = []
     validation = []
+    trace_memory=case.timed_scope=="chemistry-memory-instrumented-v1"
+    if trace_memory:
+        from .chemistry_memory import memory_snapshot
     for i in range(repeats + int(warmup)):
+        if trace_memory:
+            memory={"before_prepare":memory_snapshot()}
         start = perf_counter_ns()
         prepared = case.prepare(dict(case.parameters))
+        if trace_memory:
+            memory["after_prepare"]=memory_snapshot()
         t0 = perf_counter_ns()
         value = case.compute(prepared)
         t1 = perf_counter_ns()
+        if trace_memory:
+            memory["after_compute"]=memory_snapshot()
+        v0=perf_counter_ns() if trace_memory else t1
         check = case.validate(value)
         t2 = perf_counter_ns()
+        if trace_memory:
+            memory["after_validation"]=memory_snapshot()
+            check["memory_lifecycle"]=memory
         is_warmup = warmup and i == 0
         checks.append({"warmup": is_warmup, **check})
         if not is_warmup:
             timings.append((t1 - t0) / 1e9)
             setup.append((t0 - start) / 1e9)
-            validation.append((t2 - t1) / 1e9)
+            validation.append((t2 - v0) / 1e9)
         del prepared, value  # Do not retain arrays across repetitions.
+        if trace_memory:
+            memory["after_release"]=memory_snapshot()
         if check.get("passed") is not True:
             return {"status": "invalid", "reason": "numerical_validation_failed",
                     "checks": checks, "times_s": timings, "peak_rss": peak_rss()}
@@ -109,10 +126,12 @@ def main():
     p.add_argument("--warmup", type=int, choices=(0, 1), required=True)
     p.add_argument("--variant", type=int)
     p.add_argument("--chemistry-diagnostic",action="store_true")
+    p.add_argument("--diagnostic-memory-mb",type=int)
     a = p.parse_args()
     try:
         with redirect_stdout(sys.stderr):
-            result = execute(get_case(a.case, a.profile, variant=a.variant), a.repeats, bool(a.warmup), diagnostic=a.chemistry_diagnostic)
+            result = execute(get_case(a.case, a.profile, variant=a.variant), a.repeats, bool(a.warmup), diagnostic=a.chemistry_diagnostic,
+                             diagnostic_memory_mb=a.diagnostic_memory_mb)
     except Exception as exc:
         # Avoid exposing private filesystem paths from exception messages.
         result = {"status": "error", "reason": type(exc).__name__,
