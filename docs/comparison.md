@@ -22,3 +22,5 @@ Before release: real hardware calibration, stable reference snapshot, complete d
 PS02 warm-worker sweeps use a distinct workload ID and timing scope; valid startup warm-up records are required for eligible comparisons. PS01-to-PS02 ratios are not emitted as hardware indices.
 
 The separate [release-review contract](release_review.md) defines a structural JSON Schema, catalog identity and recorded-data audit. It does not authorize official scores or replace manual provenance and scientific review.
+
+For standalone SVG comparison charts and endurance trends, see [offline HTML visualization](report_visualization.md). CSV and Markdown remain tabular.
