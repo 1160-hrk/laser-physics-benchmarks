@@ -1,0 +1,69 @@
+"""Parent-side isolation, thread policy, timeout and atomic JSON output."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+from time import perf_counter, time
+
+from .environment import metadata
+
+THREAD_VARS = (
+    "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS",
+    "VECLIB_MAXIMUM_THREADS", "BLIS_NUM_THREADS", "NUMEXPR_NUM_THREADS",
+)
+
+
+def run_case(case, repeats=3, threads=1, timeout=300, warmup=True):
+    if repeats < 1 or threads < 1 or timeout <= 0:
+        raise ValueError("repeats, threads and timeout must be positive")
+    env = dict(os.environ)
+    env.update({key: str(threads) for key in THREAD_VARS})
+    env.update({"OMP_DYNAMIC": "FALSE", "MKL_DYNAMIC": "FALSE"})
+    start = perf_counter()
+    cmd = [sys.executable, "-m", "laserbench.worker", case.id, case.profile,
+           "--repeats", str(repeats), "--warmup", str(int(warmup))]
+    try:
+        process = subprocess.run(cmd, env=env, capture_output=True, text=True,
+                                 encoding="utf-8", errors="replace", timeout=timeout)
+        if process.returncode:
+            result = {"status": "error", "reason": "worker_exit",
+                      "returncode": process.returncode}
+        else:
+            result = json.loads(process.stdout)
+            if not isinstance(result, dict) or result.get("status") not in (
+                "passed", "invalid", "error", "skipped", "timeout"
+            ):
+                result = {"status": "error", "reason": "invalid_worker_protocol"}
+    except subprocess.TimeoutExpired:
+        result = {"status": "timeout", "reason": "worker_wall_timeout"}
+    except (OSError, ValueError):
+        result = {"status": "error", "reason": "worker_launch_or_protocol_error"}
+    return {
+        **result, "case": case.metadata(), "requested_native_threads": threads,
+        "requested_repeats": repeats, "requested_warmup": warmup,
+        "worker_wall_s": perf_counter() - start, "timeout_s": timeout,
+    }
+
+
+def run(cases, **kwargs):
+    return {"schema_version": 1, "started_unix_s": time(),
+            "environment": metadata(),
+            "cases": [run_case(c, **kwargs) for c in cases]}
+
+
+def save_json(data, path):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8",
+                                         dir=path.parent, delete=False) as out:
+            temp = Path(out.name)
+            json.dump(data, out, indent=2, allow_nan=False)
+            out.write("\n")
+        os.replace(temp, path)
+    finally:
+        if temp is not None:
+            temp.unlink(missing_ok=True)

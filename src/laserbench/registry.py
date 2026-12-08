@@ -1,0 +1,64 @@
+"""Case contracts; no numerical-library imports in the parent process."""
+from dataclasses import dataclass
+from hashlib import sha256
+import json
+from typing import Any, Callable
+
+
+@dataclass(frozen=True)
+class Case:
+    id: str
+    revision: int
+    category: str
+    profile: str
+    algorithm: str
+    precision: str
+    backend: str
+    parameters: dict[str, Any]
+    prepare: Callable[[dict[str, Any]], Any]
+    compute: Callable[[Any], Any]
+    validate: Callable[[Any], dict[str, Any]]
+    scored: bool = False
+    timed_scope: str = "compute-v1"
+
+    def metadata(self) -> dict[str, Any]:
+        data = {k: getattr(self, k) for k in (
+            "id", "revision", "category", "profile", "algorithm",
+            "precision", "backend", "parameters", "scored", "timed_scope"
+        )}
+        data["input_digest"] = sha256(json.dumps(
+            self.parameters, sort_keys=True, separators=(",", ":"), allow_nan=False
+        ).encode()).hexdigest()
+        return data
+
+
+def _prepare(p):
+    return tuple(range(p["n"]))
+
+
+def _compute(values):
+    return sum(x * x for x in values)
+
+
+def _validate(value):
+    # Analytic sum of squares for the fixed 0..1023 input.
+    n = 1024
+    expected = (n - 1) * n * (2 * n - 1) // 6
+    return {"passed": value == expected, "value": value, "expected": expected}
+
+
+_CASES = (
+    Case("SM01", 1, "infrastructure", "smoke", "sum-of-squares",
+         "integer", "python", {"n": 1024}, _prepare, _compute, _validate),
+)
+
+
+def cases() -> tuple[Case, ...]:
+    return _CASES
+
+
+def get_case(case_id: str, profile: str) -> Case:
+    matches = [c for c in cases() if c.id == case_id and c.profile == profile]
+    if len(matches) != 1:
+        raise ValueError("Unknown or ambiguous case/profile")
+    return matches[0]

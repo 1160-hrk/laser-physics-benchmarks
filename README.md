@@ -4,7 +4,7 @@ Reproducible scientific computing benchmarks for laser physics, nonlinear optics
 
 ## Status
 
-Stage 0: design and specification. No benchmark implementation or validated hardware scores yet. Installation and CLI examples in the specification are proposed interfaces, not currently runnable commands.
+Stage 1: infrastructure preview (under validation). The runner and unscored smoke case are implemented; scientific cases and hardware scores are not yet available. See [runner instructions](docs/runner.md) for the currently supported commands. Other CLI examples in the specification are planned.
 
 ## Goals
 
@@ -22,6 +22,17 @@ Stage 0: design and specification. No benchmark implementation or validated hard
 - [Scientific validation](docs/validation.md)
 - [Design decisions](DECISIONS.md)
 - [Contributor and agent instructions](AGENTS.md)
+
+## Infrastructure smoke test
+
+With Python 3.12 in an isolated environment:
+
+```bash
+python -m pip install .
+laserbench run --profile smoke
+```
+
+This checks installation and result recording, not CPU performance.
 
 ## Initial target
 
