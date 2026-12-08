@@ -34,6 +34,19 @@ class LaserTests(unittest.TestCase):
         fd = ((rate_rhs(180,(y+h*v).ravel(),data)-rate_rhs(180,(y-h*v).ravel(),data))/(2*h)).reshape(y.shape)
         np.testing.assert_allclose(fd[:,0],j@v[:,0],atol=1e-9,rtol=1e-9)
 
+    def test_q_switch_small_photon_seed_resolved(self):
+        from laserbench.laser_dynamics import reference_rates
+        p = dict(get_case("LS01","smoke").parameters)
+        data = rate_prepare(p)
+        sol = integrate_rates(data,p["rtol"],p["atol"])
+        ref = reference_rates(data)
+        self.assertTrue(sol.success and ref.success)
+        photons = sol.y[:p["n"]]
+        expected = ref.y[:p["n"]]
+        self.assertLess(expected.min(),1e-9)
+        self.assertGreater(photons.min(),0.)
+        self.assertLess(np.max(np.abs(photons/expected-1)),1e-5)
+
     def test_linear_cavity_limit(self):
         p = dict(get_case("LS02","smoke").parameters)
         p.update(g0=0.,q0=0.,kerr=0.,loss=0.2)
