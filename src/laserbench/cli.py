@@ -55,6 +55,15 @@ def main(argv=None):
     d.add_argument("--repeats",type=positive_int,default=3)
     d.add_argument("--timeout",type=positive_int,default=1800)
     d.add_argument("--output",type=Path)
+    m = sub.add_parser("diagnose-memory")
+    from .chemistry_memory import MEMORY_MB
+    m.add_argument("--profile",choices=("smoke","quick","standard"),default="standard")
+    m.add_argument("--case",choices=("CH01","CH02"),action="append")
+    m.add_argument("--memory-mb",type=int,nargs="+",choices=MEMORY_MB,default=[1024,2048,4096])
+    m.add_argument("--threads",type=positive_int,default=1)
+    m.add_argument("--repeats",type=positive_int,default=3)
+    m.add_argument("--timeout",type=positive_int,default=1800)
+    m.add_argument("--output",type=Path)
     c = sub.add_parser("compare")
     c.add_argument("reference",type=Path)
     c.add_argument("candidate",type=Path)
@@ -64,6 +73,20 @@ def main(argv=None):
     q.add_argument("--format",choices=("html","csv","md"),default="html")
     q.add_argument("--output",type=Path)
     args = p.parse_args(argv)
+    if args.command=="diagnose-memory":
+        from .chemistry_memory import run_memory_experiment
+        output=args.output or Path("results") / (
+            "chemistry-memory-"+datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S-%fZ.json"))
+        try:
+            result=run_memory_experiment(args.profile,args.threads,args.repeats,args.timeout,
+                                         args.memory_mb,list(dict.fromkeys(args.case or ["CH01","CH02"])),output)
+        except (ValueError,OSError) as exc:
+            p.error(str(exc))
+        for row in result["configurations"]:
+            print(f"{row['case_id']} {row['memory_mb']} MB {row['lifecycle']}: "
+                  +("passed" if row["all_passed"] else "not passed"))
+        print(f"Diagnostic results (not scores): {output}")
+        return 0 if result["all_passed"] else 1
     if args.command=="diagnose-chemistry":
         from .chemistry_diagnostics import run_diagnostics
         output=args.output or Path("results") / (
