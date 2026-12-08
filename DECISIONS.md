@@ -25,4 +25,6 @@ Initial proposed decisions (2026-12-08). Subject to maintainer review.
 
 | D017 | Vary chemistry memory budget and process lifecycle in an unscored diagnostic before revising CH cases | Observed AO cache/storage path differences can confound CPU comparisons. Preserve original results and validate each new diagnostic iteration; memory estimates are heuristic. |
 
+| D018 | Add fixed Extended core candidates without changing existing profiles | Scale dimensions and discretization while retaining the models and gates; defer larger chemistry and parallel profiles until their outstanding calibration questions are resolved. Full-size validity and practical resource costs require actual measurements. |
+
 Add new decisions with context, alternatives and consequences. Do not silently rewrite accepted historical decisions; supersede explicitly.

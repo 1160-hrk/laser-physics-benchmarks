@@ -140,7 +140,8 @@ def optical_cases():
     result = []
     configs = {"smoke":(256,80,1.,512,120,0.5),
                "quick":(2048,400,4.,2048,400,1.),
-               "standard":(8192,1200,8.,8192,1000,2.)}
+               "standard":(8192,1200,8.,8192,1000,2.),
+               "extended":(32768,2400,8.,32768,2000,2.)}
     for profile,(n,steps,distance,ng,sg,dg) in configs.items():
         p = {"n":n,"window":40.,"steps":steps,"distance":distance,
              "validation_tol":3e-4}

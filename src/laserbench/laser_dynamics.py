@@ -201,7 +201,8 @@ def laser_cases():
     result = []
     configs = {"smoke":(8,128,250,256,250),
                "quick":(128,1024,800,1024,800),
-               "standard":(1024,4096,3000,4096,5000)}
+               "standard":(1024,4096,3000,4096,5000),
+               "extended":(8192,16384,3000,16384,5000)}
     for profile,(nr,n,rt,nd,rtd) in configs.items():
         p = {"n":nr,"duration":180.,"samples":361,"loss":0.2,
              "extra_loss":0.9,"switch_time":30.,"switch_width":0.4,"tau_g":30.,

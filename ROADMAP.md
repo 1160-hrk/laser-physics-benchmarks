@@ -20,7 +20,7 @@ Stages 1–4 plus a minimal sweep runner can provide an early desktop comparison
 
 ## Stage 10 follow-up
 
-PS02 persistent-worker QD01/QD02 sweeps: all ten CI jobs passed; DOP853 Standard and Radau Quick follow-up measured. Preserve PS01 and EN01. See [warm sweeps](docs/warm_sweeps.md). Chemistry phase profiling: all ten CI jobs passed; follow-up measured; observed storage-path change motivates memory/lifecycle diagnostic (implemented, CI pending). Native BLAS build/runtime metadata is collected by the diagnostic; effective runtime thread verification and Extended workloads remain pending.
+PS02 persistent-worker QD01/QD02 sweeps: all ten CI jobs passed; DOP853 Standard and Radau Quick follow-up measured. Preserve PS01 and EN01. See [warm sweeps](docs/warm_sweeps.md). Chemistry phase profiling: all ten CI jobs passed; follow-up measured; observed storage-path change motivates memory/lifecycle diagnostic (all ten CI jobs passed; real-machine measurements pending). Native BLAS build/runtime metadata is collected by the diagnostic; effective runtime thread verification remains pending. Extended core profile: 16 CPU cases implemented as fixed calibration candidates; full-size validation and real-machine timing pending. Extended chemistry, extended sweeps and release scoring remain deferred.
 
 ## Post-release: lab leaderboard
 
