@@ -25,7 +25,7 @@ def label(value):
 
 def panel(title,body,note=""):
     return ('<section class="viz"><h2>'+label(title)+'</h2>'+body+
-            ('<p class="viz-note">'+label(note)+'</p>' if note else '')+'</section>')
+            ('<p class="viz-note">'+escape(str(note),quote=True)+'</p>' if note else '')+'</section>')
 
 
 def svg(title,width,height,body):
