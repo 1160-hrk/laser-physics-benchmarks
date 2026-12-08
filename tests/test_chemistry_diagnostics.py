@@ -1,5 +1,8 @@
 import importlib.util
 import unittest
+import tempfile
+import json
+from pathlib import Path
 from unittest.mock import patch
 from laserbench.chemistry_diagnostics import Timings,diagnostic_case
 from laserbench.registry import get_case
@@ -53,3 +56,17 @@ class ChemistryDiagnosticTests(unittest.TestCase):
                 self.assertIn("mp2.ao2mo",phases)
                 self.assertTrue(check["diagnostic"]["details"]["mp2_ao2mo_observed"])
                 self.assertAlmostEqual(base["checks"][0]["total_energy_hartree"],check["total_energy_hartree"],places=8)
+
+    def test_cli_separate_output(self):
+        from laserbench.cli import main
+        from laserbench.comparison import compare
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d)/"diagnostic.json"
+            code=main(["diagnose-chemistry","--profile","smoke","--repeats","1",
+                       "--output",str(path)])
+            self.assertEqual(code,0)
+            obj=json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(obj["kind"],"chemistry-diagnostic")
+            self.assertFalse(obj["scored"])
+            with self.assertRaises(ValueError):
+                compare(obj,obj)
