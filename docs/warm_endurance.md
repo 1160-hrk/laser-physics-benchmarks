@@ -1,0 +1,19 @@
+# EN02: persistent-worker endurance (calibration preview)
+
+EN01 keeps its original cold-process protocol. EN02 repeats one fixed QD01 or QD02 base case in a persistent worker pool, rather than cycling sweep variants. Every result is validated. Each worker imports libraries and performs one validated warm-up before timing. The numerical case, thread policy and input digest are unchanged between jobs. Job IDs are unbounded sequential integers, independent of the fixed sweep variant range. Existing PS01/PS02 and EN01 identities are unchanged.
+
+    uv run --locked laserbench endurance --benchmark QD02 --profile standard --engine warm --workers 8 --hours 0.25 --timeout 1800 --output results/en02-check.json
+
+Use one worker configuration per run. Start with a short 15-minute check; choose the same case, profile and time budget for comparable sustained-throughput runs. Use auto separately if comparing whole-machine capacity rather than equal worker counts. Eight-hour operation is an optional later calibration, not a CI test or release result.
+
+Timing is cumulative warm batch wall time, including dispatch, preparation, compute and validation. Startup and warm-up, resource sampling, journal writes and teardown are outside the measured time. The target is not an exact whole-command deadline: the final batch can exceed it, and gaps excluded from the metric still consume real wall time. Keep the machine awake, on AC, and minimize unrelated load. Batches retain their barriers. No work is performed after the command exits.
+
+## Resource observations
+
+After startup, approximately every 60 seconds at completed batch boundaries, and immediately before teardown, record psutil RSS sum and maximum of direct worker processes, cumulative user+system CPU seconds summed over those workers, available system RAM, observed worker count, AC status if psutil exposes a battery, Unix time and cumulative validated jobs/active time. No PIDs or private paths are exported. A desktop without battery telemetry reports null, not a claim of unplugged operation. CPU time resets when a new pool is created on resume. RSS sums can double-count shared pages; observations exclude parent and descendants and do not measure peak tree memory. Missed or partial observations are explicit nulls. Sampling is not a hard memory limiter.
+
+Resource rows are saved in the same SQLite journal. The JSON summary exports up to 120 sampled points including first/last plus extrema from all samples, and reports actual sample count. Sampling is at batch boundaries, not a periodic background monitor: long batches can delay samples or miss transient peaks. Temperature and electrical wall power remain null. A sustained-rate decline alone does not prove thermal throttling.
+
+All completed job/batch records remain in the local journal; it can become large for fast workloads and long runs. Keep adequate free storage. As before, Ctrl-C stops at a batch boundary; resume using identical arguments plus --resume and the same output path on the same machine. Warm-up occurs again for a new segment. Failures are retained, not silently retried. The final JSON is written at stop/completion; if the process is hard-killed the SQLite journal may contain newer data than the JSON. Follow the existing stale-lock/orphan-worker precautions.
+
+EN02 has its own workload ID and warm timing scope. Comparisons require the same identity, target active time, timeout and requested worker policy. Warm-up must pass and the run must be uninterrupted, uncapped and fully valid for a provisional comparison. Resource readings are diagnostics and do not enter the throughput index. An EN01/EN02 comparison is not a hardware score. Full-duration stability and power/energy per validated job require actual measurements, preferably an external power meter.
