@@ -45,6 +45,7 @@ def _execute(case, repeats, warmup, numerical):
             timings.append((t1 - t0) / 1e9)
             setup.append((t0 - start) / 1e9)
             validation.append((t2 - t1) / 1e9)
+        del prepared, value  # Do not retain arrays across repetitions.
         if check.get("passed") is not True:
             return {"status": "invalid", "reason": "numerical_validation_failed",
                     "checks": checks, "times_s": timings, "peak_rss": peak_rss()}
