@@ -18,7 +18,7 @@ The runner sets thread environment variables and uses threadpoolctl to limit dis
 
 Initial calibration commands (not leaderboard-eligible):
 
-    python -m pip install .
+    python -m pip install -e .
     laserbench run --profile quick --category numerical-kernels --threads 1
     laserbench run --profile standard --category numerical-kernels --threads 1
 
