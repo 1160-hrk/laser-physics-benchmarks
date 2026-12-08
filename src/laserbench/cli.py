@@ -63,6 +63,12 @@ def main(argv=None):
     m.add_argument("--repeats",type=positive_int,default=3)
     m.add_argument("--timeout",type=positive_int,default=1800)
     m.add_argument("--output",type=Path)
+    catalog_parser=sub.add_parser("catalog")
+    catalog_parser.add_argument("--output",type=Path)
+    audit_parser=sub.add_parser("audit")
+    audit_parser.add_argument("input",type=Path)
+    audit_parser.add_argument("--profile",choices=("quick","standard","extended"))
+    audit_parser.add_argument("--output",type=Path)
     c = sub.add_parser("compare")
     c.add_argument("reference",type=Path)
     c.add_argument("candidate",type=Path)
@@ -72,6 +78,24 @@ def main(argv=None):
     q.add_argument("--format",choices=("html","csv","md"),default="html")
     q.add_argument("--output",type=Path)
     args = p.parse_args(argv)
+    if args.command in ("catalog","audit"):
+        from .release_review import catalog,audit
+        try:
+            if args.output and args.output.exists():
+                raise ValueError("output already exists; choose a new file")
+            if args.command=="catalog":
+                result=catalog()
+            else:
+                raw,digest=read_result(args.input)
+                result=audit(raw,digest,args.profile)
+            if args.output:
+                save_json(result,args.output)
+                print(f"Review data: {args.output}")
+            else:
+                print(json.dumps(result,indent=2,allow_nan=False))
+            return 0 if args.command=="catalog" or result["passes_recorded_review_checks"] else 1
+        except (ValueError,OSError,TypeError,KeyError,OverflowError,AttributeError) as exc:
+            p.error(str(exc))
     if args.command=="diagnose-memory":
         from .chemistry_memory import run_memory_experiment
         output=args.output or Path("results") / (
