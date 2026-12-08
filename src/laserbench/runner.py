@@ -12,12 +12,25 @@ from .environment import metadata
 THREAD_VARS = (
     "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS",
     "VECLIB_MAXIMUM_THREADS", "BLIS_NUM_THREADS", "NUMEXPR_NUM_THREADS",
+    "LASERBENCH_NATIVE_THREADS",
 )
 
 
 def run_case(case, repeats=3, threads=1, timeout=300, warmup=True):
     if repeats < 1 or threads < 1 or timeout <= 0:
         raise ValueError("repeats, threads and timeout must be positive")
+    import psutil
+    available = int(psutil.virtual_memory().available)
+    # Preserve half of the currently available RAM; no adaptive resizing.
+    budget = available // 2
+    if case.estimated_bytes > budget:
+        return {
+            "status": "skipped", "reason": "estimated_memory_exceeds_budget",
+            "case": case.metadata(), "requested_native_threads": threads,
+            "requested_repeats": repeats, "requested_warmup": warmup,
+            "memory_available_bytes": available, "memory_budget_bytes": budget,
+            "worker_wall_s": 0.0, "timeout_s": timeout,
+        }
     env = dict(os.environ)
     env.update({key: str(threads) for key in THREAD_VARS})
     env.update({"OMP_DYNAMIC": "FALSE", "MKL_DYNAMIC": "FALSE"})
@@ -44,6 +57,7 @@ def run_case(case, repeats=3, threads=1, timeout=300, warmup=True):
         **result, "case": case.metadata(), "requested_native_threads": threads,
         "requested_repeats": repeats, "requested_warmup": warmup,
         "worker_wall_s": perf_counter() - start, "timeout_s": timeout,
+        "memory_available_bytes": available, "memory_budget_bytes": budget,
     }
 
 
