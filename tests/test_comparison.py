@@ -79,6 +79,25 @@ class ComparisonTests(unittest.TestCase):
         b["configurations"][0]["segments"][0]["admission"]["capped"]=True
         self.assertIsNone(compare(a,b)["rows"][0]["relative_index"])
 
+    def test_parallel_scaling_within_machine(self):
+        a,b=parallel(4.,4,"4"),parallel(6.,4,"4")
+        a["configurations"]+=parallel(1.,1,"1")["configurations"]
+        b["configurations"]+=parallel(2.,1,"1")["configurations"]
+        row=next(x for x in compare(a,b)["rows"] if x["workers"]=="4")
+        self.assertEqual(row["reference_speedup"],4.)
+        self.assertEqual(row["candidate_speedup"],3.)
+        self.assertEqual(row["candidate_parallel_efficiency"],0.75)
+
+    def test_nonfinite_and_duplicate_json_rejected(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"bad.json"
+            for raw in ('{"schema_version":1,"schema_version":1}',
+                        '{"schema_version":1,"x":1e999}',
+                        '{"schema_version":1,"x":NaN}'):
+                p.write_text(raw)
+                with self.assertRaises(ValueError):
+                    read_result(p)
+
     def test_html_escape_and_cli(self):
         with tempfile.TemporaryDirectory() as d:
             a,b,c,h=map(lambda n:Path(d)/n,("a.json","b.json","c.json","report.html"))
