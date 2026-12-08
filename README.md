@@ -36,6 +36,8 @@ This checks installation and result recording, not CPU performance. For candidat
 
 ## Parallel performance
 
+[Persistent-worker sweeps (PS02)](docs/warm_sweeps.md) add warm QD01 and QD02 workloads without altering the original PS01 cold-start protocol.
+
 See [parallel sweeps and endurance](docs/parallel.md) for independent jobs, memory admission, checkpoint and resume commands. Results are local calibration data, not official scores.
 
 ## Compare results

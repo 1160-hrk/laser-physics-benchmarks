@@ -1,0 +1,148 @@
+"""Reusable subprocesses, with explicit per-request timeout and teardown."""
+from concurrent.futures import ThreadPoolExecutor
+import json
+import os
+from queue import Queue,Empty
+import subprocess
+import sys
+from threading import Thread
+from time import perf_counter
+
+from .registry import get_case
+from .runner import THREAD_VARS
+
+
+class ProtocolError(Exception):
+    pass
+
+
+class WarmWorker:
+    def __init__(self,case,timeout):
+        self.case=case
+        self.timeout=timeout
+        self.messages=Queue()
+        self.process=None
+        self.reader=None
+
+    def start(self):
+        env=dict(os.environ)
+        env.update({key:"1" for key in THREAD_VARS})
+        env.update(OMP_DYNAMIC="FALSE",MKL_DYNAMIC="FALSE")
+        group=({"creationflags":subprocess.CREATE_NEW_PROCESS_GROUP}
+               if os.name=="nt" else {"start_new_session":True})
+        start=perf_counter()
+        self.process=subprocess.Popen(
+            [sys.executable,"-m","laserbench.warm_worker",self.case.id,self.case.profile],
+            env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
+            text=True,encoding="utf-8",errors="strict",bufsize=1,**group)
+        self.reader=Thread(target=self._read,daemon=True)
+        self.reader.start()
+        ready=self._receive(self.timeout)
+        if ready.get("event")!="ready" or not isinstance(ready.get("warmup"),dict):
+            raise ProtocolError("worker startup protocol")
+        warmup=ready["warmup"]
+        if warmup.get("status")!="passed":
+            raise ProtocolError("worker warmup failed")
+        return {"startup_wall_s":perf_counter()-start,
+                "warmup":warmup}
+
+    def _read(self):
+        try:
+            for line in self.process.stdout:
+                self.messages.put(json.loads(line))
+        except (OSError,ValueError,UnicodeError):
+            pass
+        finally:
+            self.messages.put(None)
+
+    def _receive(self,timeout):
+        try:
+            value=self.messages.get(timeout=timeout)
+        except Empty:
+            raise TimeoutError("warm worker response timeout") from None
+        if not isinstance(value,dict):
+            raise ProtocolError("worker exited or invalid protocol")
+        return value
+
+    def run(self,index):
+        case=get_case(self.case.id,self.case.profile,variant=index)
+        started=perf_counter()
+        try:
+            self.process.stdin.write(json.dumps({"variant":index})+"\n")
+            self.process.stdin.flush()
+            remaining=self.timeout-(perf_counter()-started)
+            if remaining<=0:
+                raise TimeoutError()
+            message=self._receive(remaining)
+            if message.get("event")!="result" or message.get("variant")!=index:
+                raise ProtocolError("unexpected result")
+            result=message.get("result")
+            if not isinstance(result,dict) or result.get("status") not in ("passed","invalid","error"):
+                raise ProtocolError("invalid result")
+            if result["status"]=="passed" and result.get("case")!=case.metadata():
+                raise ProtocolError("worker case mismatch")
+        except TimeoutError:
+            result={"status":"timeout","reason":"warm_job_timeout"}
+            self.close(kill=True)
+        except (OSError,ValueError,ProtocolError):
+            result={"status":"error","reason":"warm_worker_protocol_or_exit"}
+            self.close(kill=True)
+        return {**result,"case":case.metadata(),"requested_native_threads":1,
+                "requested_repeats":1,"requested_warmup":False,
+                "worker_wall_s":perf_counter()-started,"timeout_s":self.timeout}
+
+    def close(self,kill=False):
+        p=self.process
+        if p is None:
+            return
+        try:
+            if kill and p.poll() is None:
+                p.kill()
+            if p.stdin and not p.stdin.closed:
+                try:
+                    p.stdin.close()
+                except OSError:
+                    pass
+            try:
+                p.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                p.kill()
+                p.wait()
+        finally:
+            if self.reader is not None:
+                self.reader.join(timeout=5)
+            if p.stdout and not p.stdout.closed:
+                p.stdout.close()
+
+
+class WarmPool:
+    """One reusable child per slot; no timed imports, no hidden retries."""
+    def __init__(self,case,workers,timeout):
+        self.workers=[WarmWorker(case,timeout) for _ in range(workers)]
+        self.executor=None
+        self.startup=None
+
+    def __enter__(self):
+        self.executor=ThreadPoolExecutor(max_workers=len(self.workers))
+        start=perf_counter()
+        try:
+            futures=[self.executor.submit(w.start) for w in self.workers]
+            records=[f.result() for f in futures]
+            self.startup={"pool_startup_wall_s":perf_counter()-start,
+                          "workers":records}
+            return self
+        except BaseException:
+            self.executor.shutdown(wait=True,cancel_futures=True)
+            for w in self.workers:
+                w.close(kill=True)
+            raise
+
+    def batch(self,ids):
+        # Preserve the original batch barrier and fixed variant order.
+        futures=[self.executor.submit(w.run,i) for w,i in zip(self.workers,ids)]
+        return [f.result() for f in futures]
+
+    def __exit__(self,*exc):
+        self.executor.shutdown(wait=True,cancel_futures=True)
+        for w in self.workers:
+            w.close(kill=exc[0] is not None)

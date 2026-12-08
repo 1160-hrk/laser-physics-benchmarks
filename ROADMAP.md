@@ -14,9 +14,13 @@ Status labels: planned / in progress / implemented / verified. A stage is verifi
 | 7 | Quantum chemistry | optional PySCF RHF/DFT/MP2; fixed geometries and energy references | implemented (all six CI jobs passed; fixed external energies and calibration pending) |
 | 8 | Parallel sweeps and endurance | worker scaling, memory guard, resumable results, sustained throughput | implemented (all six CI jobs passed; long-duration calibration pending) |
 | 9 | Comparison and reporting | compatible case matching, relative metrics, missing-case handling | implemented (all six CI jobs passed; provisional indices only) |
-| 10 | First real hardware comparison and v0.1.0 | Mac/Windows measurements, documented limitations, reproducible release | in progress (calibration helper and generated lock committed; locked CI and actual measurements pending) |
+| 10 | First real hardware comparison and v0.1.0 | Mac/Windows measurements, documented limitations, reproducible release | in progress (locked CI passed; preview Quick/Standard real-machine comparison completed; warm-sweep recalibration and release gates pending) |
 
 Stages 1–4 plus a minimal sweep runner can provide an early desktop comparison before all optics and chemistry workloads are ready. Calibrate standard sizes on M4 Pro, then freeze; verify both platforms using the same case revision. Keep the first release CPU-focused. Later releases add GRAPE, advanced GNLSE, CCSD(T), optimized C++/Numba/GPU backends, curated machine results and optionally GitHub Pages.
+
+## Stage 10 follow-up
+
+PS02 persistent-worker QD01/QD02 sweeps: implemented, CI pending. Preserve PS01 and EN01. See [warm sweeps](docs/warm_sweeps.md). Chemistry phase profiling, native BLAS verification and Extended workloads remain pending.
 
 ## Post-release: lab leaderboard
 
