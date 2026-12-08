@@ -1,0 +1,22 @@
+# Roadmap
+
+Status labels: planned / in progress / implemented / verified. A stage is verified only when its stated checks have actually run. Use focused branches and review gates; no automatic main merges.
+
+| Stage | Scope | Completion criteria | Status |
+| --- | --- | --- | --- |
+| 0 | Specification and contribution protocol | Maintainer reviews design, benchmarking rules, validation and migration policy | in progress |
+| 1 | Package, CLI, registry, isolated runner, JSON schema, environment metadata | install and smoke test on three OS families; schema and CLI tests | planned |
+| 2 | Numerical kernels | validated dense/sparse/FFT cases; deterministic workload revisions | planned |
+| 3 | Quantum dynamics | TDSE, Lindblad, sparse Radau; independent reference tests | planned |
+| 4 | Optical propagation | NLSE soliton and later GNLSE; analytic and convergence checks | planned |
+| 5 | Parametric optics | three-wave mixing, pulsed OPA, OPO cavity map; balance and threshold tests | planned |
+| 6 | Laser dynamics | rate equations, mode-locking cavity map; steady-state and convergence checks | planned |
+| 7 | Quantum chemistry | optional PySCF RHF/DFT/MP2; fixed geometries and energy references | planned |
+| 8 | Parallel sweeps and endurance | worker scaling, memory guard, resumable results, sustained throughput | planned |
+| 9 | Comparison and reporting | compatible case matching, relative metrics, missing-case handling | planned |
+| 10 | First real hardware comparison and v0.1.0 | Mac/Windows measurements, documented limitations, reproducible release | planned |
+
+Stages 1–4 plus a minimal sweep runner can provide an early desktop comparison before all optics and chemistry workloads are ready. Calibrate standard sizes on M4 Pro, then freeze; verify both platforms using the same case revision. Keep the first release CPU-focused. Later releases add GRAPE, advanced GNLSE, CCSD(T), optimized C++/Numba/GPU backends, curated machine results and optionally GitHub Pages.
+
+## Organization adoption
+Start with the personal private repository as the sole canonical source. Prefer transfer to the laboratory organization once ownership, access, licensing and maintenance are agreed. If the lab instead wants an independent downstream variant, document fork/upstream ownership and release synchronization. Avoid unsynchronized copies. Recheck connector permissions, CI policy, secrets, Pages, remote URLs and branch protections after transfer. Do not transfer, publish or change permissions without the owner explicitly requesting it.
