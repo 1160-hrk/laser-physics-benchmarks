@@ -25,12 +25,36 @@ def rate_rhs(t,y,data):
     return np.stack(((g-loss)*s,(pump-g)/p["tau_g"]-g*s)).ravel()
 
 
-def integrate_rates(data,rtol,atol,method="DOP853"):
+def log_rate_rhs(t,y,data):
+    import numpy as np
+    from scipy.special import expit
+    p,pump,active,_,_ = data
+    log_s,g = y.reshape(2,-1)
+    loss = p["loss"] + active*p["extra_loss"]*expit((p["switch_time"]-t)/p["switch_width"])
+    return np.stack((g-loss,(pump-g)/p["tau_g"]-g*np.exp(log_s))).ravel()
+
+
+def integrate_rates(data,rtol,atol):
+    import numpy as np
     from scipy.integrate import solve_ivp
     p,pump,active,y,t = data
-    sol = solve_ivp(lambda t,y:rate_rhs(t,y,data),(0,p["duration"]),y.ravel(),
-                    t_eval=t,method=method,rtol=rtol,atol=atol)
+    initial = y.copy()
+    initial[0] = np.log(initial[0])
+    sol = solve_ivp(lambda t,y:log_rate_rhs(t,y,data),(0,p["duration"]),initial.ravel(),
+                    t_eval=t,method="DOP853",rtol=rtol,atol=atol)
+    sol.y[:p["n"]] = np.exp(sol.y[:p["n"]])
     return sol
+
+
+def reference_rates(data):
+    import numpy as np
+    from scipy.integrate import solve_ivp
+    p,pump,active,y,t = data
+    # Independent coordinates: physical S, G; resolve the small photon seed
+    # throughout the high-loss stage rather than merely the final pulse.
+    atol = np.r_[np.full(p["n"],1e-18),np.full(p["n"],1e-12)]
+    return solve_ivp(lambda t,y:rate_rhs(t,y,data),(0,p["duration"]),y.ravel(),
+                     t_eval=t,method="RK45",rtol=1e-10,atol=atol)
 
 
 def rate_compute(data):
@@ -44,7 +68,7 @@ def rate_validate(result):
     p,pump,active,y,t = data
     if not sol.success or not np.isfinite(sol.y).all():
         return {"passed":False,"reason":"integration_failed"}
-    ref = integrate_rates(data,p["rtol"]/100,p["atol"]/100,"RK45")
+    ref = reference_rates(data)
     if not ref.success or not np.isfinite(ref.y).all():
         return {"passed":False,"reason":"reference_failed"}
     # Normalize each trajectory separately so low-amplitude channels count.
@@ -182,8 +206,8 @@ def laser_cases():
         p = {"n":nr,"duration":180.,"samples":361,"loss":0.2,
              "extra_loss":0.9,"switch_time":30.,"switch_width":0.4,"tau_g":30.,
              "rtol":1e-8,"atol":1e-10,"validation_tol":1e-5}
-        result.append(Case("LS01",1,"laser-dynamics",profile,
-                           "laser-rate-equations-dop853","float64","scipy",p,
+        result.append(Case("LS01",2,"laser-dynamics",profile,
+                           "laser-log-photon-rate-equations-dop853","float64","scipy",p,
                            rate_prepare,rate_compute,rate_validate,estimated_bytes=65536*nr))
         common = {"window":40.,"g0":0.75,"q0":0.35,"loss":0.12,
                   "gain_energy":2.,"sat_intensity":0.15,"filter_width":3.,
