@@ -202,7 +202,8 @@ def parametric_cases():
     result = []
     configs = {"smoke":(64,80,128,12,128,8,24),
                "quick":(2048,150,1024,40,512,12,120),
-               "standard":(16384,200,4096,80,2048,20,300)}
+               "standard":(16384,200,4096,80,2048,20,300),
+               "extended":(131072,200,16384,160,8192,40,300)}
     for profile,(nc,sc,na,sa,no,so,rt) in configs.items():
         p = {"n":nc,"length":1.,"steps":sc,"validation_tol":1e-6}
         result.append(Case("OP01",1,"parametric-optics",profile,
