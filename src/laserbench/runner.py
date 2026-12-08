@@ -18,18 +18,23 @@ THREAD_VARS = (
 
 
 def run_case(case, repeats=3, threads=1, timeout=300, warmup=True, isolate_interrupt=False,
-             diagnostic=False):
+             diagnostic=False, diagnostic_memory_mb=None):
     if repeats < 1 or threads < 1 or timeout <= 0:
         raise ValueError("repeats, threads and timeout must be positive")
     case_info = case.metadata()
+    estimated_bytes=case.estimated_bytes
+    if diagnostic_memory_mb is not None and not diagnostic:
+        raise ValueError("memory override requires chemistry diagnostics")
     if diagnostic:
         from .chemistry_diagnostics import diagnostic_case
-        case_info = diagnostic_case(case).metadata()
+        instrumented=diagnostic_case(case,diagnostic_memory_mb)
+        case_info=instrumented.metadata()
+        estimated_bytes=instrumented.estimated_bytes
     import psutil
     available = int(psutil.virtual_memory().available)
     # Preserve half of the currently available RAM; no adaptive resizing.
     budget = available // 2
-    if case.estimated_bytes > budget:
+    if estimated_bytes > budget:
         return {
             "status": "skipped", "reason": "estimated_memory_exceeds_budget",
             "case": case_info, "requested_native_threads": threads,
@@ -45,6 +50,8 @@ def run_case(case, repeats=3, threads=1, timeout=300, warmup=True, isolate_inter
            "--repeats", str(repeats), "--warmup", str(int(warmup))]
     if diagnostic:
         cmd.append("--chemistry-diagnostic")
+    if diagnostic_memory_mb is not None:
+        cmd += ["--diagnostic-memory-mb",str(diagnostic_memory_mb)]
     if "sweep_variant" in case.parameters:
         cmd += ["--variant", str(case.parameters["sweep_variant"])]
     # Isolate worker from parent Ctrl-C; timeout still kills the direct child.
