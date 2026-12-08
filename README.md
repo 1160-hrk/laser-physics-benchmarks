@@ -4,7 +4,7 @@ Reproducible scientific computing benchmarks for laser physics, nonlinear optics
 
 ## Status
 
-Stage 1: infrastructure preview (under validation). The runner and unscored smoke case are implemented; scientific cases and hardware scores are not yet available. See [runner instructions](docs/runner.md) for the currently supported commands. Other CLI examples in the specification are planned.
+Stage 2: numerical-kernel calibration preview. The common runner passed three-OS CI in Stage 1. Five numerical kernels are implemented pending Stage 2 validation and real-machine calibration; no official hardware scores yet. See [runner instructions](docs/runner.md) and [kernel definitions](docs/numerical_kernels.md).
 
 ## Goals
 
@@ -28,11 +28,11 @@ Stage 1: infrastructure preview (under validation). The runner and unscored smok
 With Python 3.12 in an isolated environment:
 
 ```bash
-python -m pip install .
+python -m pip install -e .
 laserbench run --profile smoke
 ```
 
-This checks installation and result recording, not CPU performance.
+This checks installation and result recording, not CPU performance. For candidate raw timings use `laserbench run --profile quick --category numerical-kernels`.
 
 ## Initial target
 
