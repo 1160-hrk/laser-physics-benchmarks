@@ -1,0 +1,104 @@
+"""Offline reports from stored JSON; no execution or external web resources."""
+import csv
+from html import escape
+from io import StringIO
+
+from .comparison import result_kind,index_cases,index_configs,single_metric,parallel_metric
+
+
+def report_rows(obj):
+    kind=result_kind(obj)
+    if kind=="comparison":
+        if not isinstance(obj.get("rows"),list) or not isinstance(obj.get("aggregates"),list):
+            raise ValueError("invalid comparison rows")
+        return obj["rows"]+[
+            {"id":r["group"],"profile":r["profile"],"category":"aggregate",
+             "metric":"geometric_mean_index","relative_index":r["relative_index"],
+             "coverage":f'{r["matched"]}/{r["expected"]}',
+             "reason":None if r["relative_index"] is not None else "incomplete_or_mixed_policy"}
+            for r in obj["aggregates"]]
+    if kind=="single":
+        rows=[]
+        for (ident,profile),x in sorted(index_cases(obj).items()):
+            value,reason=single_metric(x)
+            rows.append({"id":ident,"profile":profile,"category":x["case"]["category"],
+                         "metric":"median_compute_s","candidate":value,"reason":reason,
+                         "candidate_status":x.get("status"),
+                         "requested_native_threads":x.get("requested_native_threads"),
+                         "peak_rss_bytes":(x.get("peak_rss") or {}).get("bytes")})
+        return rows
+    rows=[]
+    for key,x in index_configs(obj).items():
+        # Diagnostic throughput is retained even for resumed/capped runs,
+        # but it is never promoted to a comparable index.
+        rate,workers,reason=parallel_metric(obj,x)
+        rows.append({"id":obj["id"],"profile":obj["case"]["profile"],"category":"parallel",
+                     "workers":key,"candidate_workers":workers,"metric":"validated_jobs_per_s",
+                     "candidate":x.get("valid_jobs_per_s"),"reason":reason,
+                     "coverage":f'{x.get("valid_jobs")}/{x.get("attempted_jobs")}'})
+    return rows
+
+
+def machine(env):
+    if not isinstance(env,dict):
+        return "unknown"
+    return " | ".join(str(env.get(k) or "unknown") for k in ("cpu_model","system","architecture","python"))
+
+
+def display(x):
+    if x is None:
+        return "—"
+    if isinstance(x,float):
+        return f"{x:.6g}"
+    if isinstance(x,list):
+        return ", ".join(map(str,x))
+    return str(x)
+
+
+def render(obj,format):
+    rows=report_rows(obj)
+    fields=["id","profile","category","workers","reference_workers","candidate_workers",
+            "metric","reference","candidate","relative_index","coverage",
+            "requested_native_threads","peak_rss_bytes","reference_status","candidate_status",
+            "reason","notes"]
+    fields=[k for k in fields if any(k in row and row[k] is not None for row in rows)]
+    kind=result_kind(obj)
+    lines=["LaserBench — calibration report",
+           "Provisional measurements only. No official scores. Reference index = 1000."]
+    if kind=="comparison":
+        lines.extend(["Reference: "+machine(obj.get("reference_environment")),
+                      "Candidate: "+machine(obj.get("candidate_environment")),
+                      "Environment differences: "+display(obj.get("environment_differences",[]))])
+    else:
+        lines.append("Machine: "+machine(obj.get("environment")))
+    if format=="csv":
+        def csv_value(x):
+            s=display(x)
+            # Avoid formula injection in spreadsheet readers.
+            if isinstance(x,str) and s.lstrip().startswith(("=","+","-","@")):
+                return "'"+s
+            return s
+        out=StringIO(newline="")
+        writer=csv.writer(out)
+        writer.writerow(fields)
+        for row in rows:
+            writer.writerow([csv_value(row.get(k)) for k in fields])
+        return out.getvalue()
+    if format=="md":
+        def md(x):
+            return display(x).replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace("|","\\|").replace("\r"," ").replace("\n"," ")
+        return "# "+md(lines[0])+"\n\n"+"\n\n".join(md(l) for l in lines[1:])+"\n\n| "+" | ".join(fields)+" |\n| "+" | ".join("---" for _ in fields)+" |\n"+ "".join("| "+" | ".join(md(r.get(k)) for k in fields)+" |\n" for r in rows)
+    if format!="html":
+        raise ValueError("unknown report format")
+    head="".join("<th>"+escape(k)+"</th>" for k in fields)
+    body="".join("<tr>"+"".join("<td>"+escape(display(r.get(k)))+"</td>" for k in fields)+"</tr>" for r in rows)
+    summary="".join("<p>"+escape(l)+"</p>" for l in lines[1:])
+    return ('<!doctype html><html lang="en"><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width,initial-scale=1">'
+            '<title>LaserBench calibration report</title>'
+            '<style>body{font:15px system-ui,sans-serif;max-width:1200px;margin:2rem auto;padding:0 1rem;color:#243245}'
+            'h1{font-size:1.7rem}p{line-height:1.5}.scroll{overflow:auto}table{border-collapse:collapse;width:100%}'
+            'td,th{padding:.65rem;border-bottom:1px solid #dce2e9;text-align:left;white-space:nowrap}'
+            'th{background:#e9eef4}tbody tr:nth-child(even){background:#f7f9fb}</style>'
+            '<h1>'+escape(lines[0])+'</h1>'+summary+'<div class="scroll"><table><thead><tr>'+head+
+            '</tr></thead><tbody>'+body+'</tbody></table></div></html>\n')
