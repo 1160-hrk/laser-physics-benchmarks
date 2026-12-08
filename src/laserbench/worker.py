@@ -3,7 +3,7 @@ import argparse
 import json
 import os
 import sys
-import tempfile
+import traceback
 from pathlib import Path
 from contextlib import redirect_stdout
 from contextlib import nullcontext
@@ -22,24 +22,13 @@ def execute(case, repeats, warmup):
             return {"status": "skipped", "reason": "optional_pyscf_not_installed"}
         if version("pyscf") != case.parameters["pyscf_version"]:
             return {"status": "skipped", "reason": "optional_pyscf_version_mismatch"}
-        # Configuration must precede the first PySCF import in this isolated worker.
-        with tempfile.TemporaryDirectory(prefix="laserbench-chem-") as directory:
-            config = Path(directory) / "pyscf_config.py"
-            config.write_text("# Empty benchmark configuration\n", encoding="utf-8")
-            previous = {key: os.environ.get(key) for key in ("PYSCF_CONFIG_FILE", "PYSCF_TMPDIR")}
-            os.environ.update(PYSCF_CONFIG_FILE=str(config), PYSCF_TMPDIR=directory)
-            try:
-                from pyscf import lib, gto, scf, dft, mp, ao2mo
-                lib.num_threads(int(os.environ.get("LASERBENCH_NATIVE_THREADS", "1")))
-                result = _with_thread_limits(case, repeats, warmup)
-                result["pyscf_threads"] = int(lib.num_threads())
-                return result
-            finally:
-                for key, value in previous.items():
-                    if value is None:
-                        os.environ.pop(key, None)
-                    else:
-                        os.environ[key] = value
+        # Scratch and configuration belong to the parent and survive
+        # until the worker has exited and all native handles are closed.
+        from pyscf import lib, gto, scf, dft, mp, ao2mo
+        lib.num_threads(int(os.environ.get("LASERBENCH_NATIVE_THREADS", "1")))
+        result = _with_thread_limits(case, repeats, warmup)
+        result["pyscf_threads"] = int(lib.num_threads())
+        return result
     return _with_thread_limits(case, repeats, warmup)
 
 
@@ -117,7 +106,15 @@ def main():
             result = execute(get_case(a.case, a.profile), a.repeats, bool(a.warmup))
     except Exception as exc:
         # Avoid exposing private filesystem paths from exception messages.
-        result = {"status": "error", "reason": type(exc).__name__}
+        result = {"status": "error", "reason": type(exc).__name__,
+                  "error_frames": [
+                      {"file": Path(frame.filename).name, "line": frame.lineno,
+                       "function": frame.name}
+                      for frame in traceback.extract_tb(exc.__traceback__)[-8:]
+                  ]}
+        if isinstance(exc, OSError):
+            result["errno"] = exc.errno
+            result["winerror"] = getattr(exc, "winerror", None)
     print(json.dumps(result, allow_nan=False))
 
 
