@@ -7,8 +7,8 @@ Status labels: planned / in progress / implemented / verified. A stage is verifi
 | 0 | Specification and contribution protocol | Maintainer reviews design, benchmarking rules, validation and migration policy | verified |
 | 1 | Package, CLI, registry, isolated runner, JSON schema, environment metadata | install and smoke test on three OS families; schema and CLI tests | implemented (three-OS smoke CI passed; formal schema and lock pending) |
 | 2 | Numerical kernels | validated dense/sparse/FFT cases; deterministic workload revisions | implemented (three-OS smoke CI passed; calibration pending) |
-| 3 | Quantum dynamics | TDSE, Lindblad, sparse Radau; independent reference tests | implemented (CI and calibration pending) |
-| 4 | Optical propagation | NLSE soliton and later GNLSE; analytic and convergence checks | planned |
+| 3 | Quantum dynamics | TDSE, Lindblad, sparse Radau; independent reference tests | implemented (three-OS smoke CI passed; calibration pending) |
+| 4 | Optical propagation | NLSE soliton and later GNLSE; analytic and convergence checks | implemented (CI and calibration pending) |
 | 5 | Parametric optics | three-wave mixing, pulsed OPA, OPO cavity map; balance and threshold tests | planned |
 | 6 | Laser dynamics | rate equations, mode-locking cavity map; steady-state and convergence checks | planned |
 | 7 | Quantum chemistry | optional PySCF RHF/DFT/MP2; fixed geometries and energy references | planned |

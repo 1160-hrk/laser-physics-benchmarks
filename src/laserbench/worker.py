@@ -66,7 +66,7 @@ def _execute(case, repeats, warmup, numerical):
         "peak_rss": peak_rss(), "warmup": warmup,
         "effective_native_threads": None,
         "native_threadpools": pools if numerical else None,
-        "requested_fft_workers": int(os.environ.get("LASERBENCH_NATIVE_THREADS", "1")) if case.id == "NM04" else None,
+        "requested_fft_workers": int(os.environ.get("LASERBENCH_NATIVE_THREADS", "1")) if case.id in ("NM04", "NL01", "NL02") else None,
     }
 
 
