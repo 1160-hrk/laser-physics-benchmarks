@@ -1,3 +1,4 @@
+from contextlib import closing
 import hashlib
 import json
 import sqlite3
@@ -52,12 +53,12 @@ class CollectionTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 add(p,"../private",db)
             r=add(p,"Machine",db)
-            with sqlite3.connect(db) as conn:
+            with closing(sqlite3.connect(db)) as conn, conn:
                 conn.execute("UPDATE records SET raw=?",(b"x"*p.stat().st_size,))
             with self.assertRaises(ValueError):
                 export_record(r["sha256"],root/"out.json",db)
             other=root/"unrelated.sqlite3"
-            with sqlite3.connect(other) as conn:
+            with closing(sqlite3.connect(other)) as conn, conn:
                 conn.execute("CREATE TABLE unrelated (x INT)")
             with self.assertRaises(ValueError):
                 add(p,"Machine",other)
