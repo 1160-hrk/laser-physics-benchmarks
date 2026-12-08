@@ -34,3 +34,25 @@ class SchemaTests(unittest.TestCase):
             self.assertFalse(validator.is_valid(result))
         single["cases"][0]["median_s"]=-1
         self.assertFalse(validator.is_valid(single))
+
+    def test_revision3_chemistry_path_schema(self):
+        from jsonschema import Draft202012Validator
+        from copy import deepcopy
+        schema=json.loads((Path(__file__).resolve().parents[1]/"schemas"/
+                           "results-v1.schema.json").read_text(encoding="utf-8"))
+        validator=Draft202012Validator(schema)
+        data=run([get_case("SM01","smoke")],repeats=1,warmup=False)
+        row=data["cases"][0]
+        for ident,extra in (("CH01",{"rks":{"jk_cache_bytes":[123]}}),
+                            ("CH02",{"mp2_ovov_storage":["numpy.ndarray"]})):
+            row["case"]=get_case(ident,"standard").metadata()
+            path={"rhf":{"jk_cache_bytes":[123]},**extra}
+            row["checks"][0]["chemistry_path"]=path
+            validator.validate(data)
+            bad=deepcopy(data)
+            bad["cases"][0]["checks"][0].pop("chemistry_path")
+            self.assertFalse(validator.is_valid(bad))
+            bad["cases"][0]["case"]["revision"]=2
+            validator.validate(bad)
+            path["rhf"]["jk_cache_bytes"]=[True]
+            self.assertFalse(validator.is_valid(data))
