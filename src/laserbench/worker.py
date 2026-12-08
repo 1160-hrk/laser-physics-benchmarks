@@ -19,6 +19,8 @@ def execute(case, repeats, warmup):
         import scipy.sparse
         import scipy.integrate
         import scipy.linalg
+        import scipy.special
+        import scipy.signal
         from threadpoolctl import threadpool_limits
         limit = int(os.environ.get("LASERBENCH_NATIVE_THREADS", "1"))
         context = threadpool_limits(limits=limit)
@@ -66,7 +68,7 @@ def _execute(case, repeats, warmup, numerical):
         "peak_rss": peak_rss(), "warmup": warmup,
         "effective_native_threads": None,
         "native_threadpools": pools if numerical else None,
-        "requested_fft_workers": int(os.environ.get("LASERBENCH_NATIVE_THREADS", "1")) if case.id in ("NM04", "NL01", "NL02", "OP02", "OP03") else None,
+        "requested_fft_workers": int(os.environ.get("LASERBENCH_NATIVE_THREADS", "1")) if case.id in ("NM04", "NL01", "NL02", "OP02", "OP03", "LS02", "LS03") else None,
     }
 
 
