@@ -4,7 +4,7 @@ Reproducible scientific computing benchmarks for laser physics, nonlinear optics
 
 ## Status
 
-Stage 2: numerical-kernel calibration preview. The common runner passed three-OS CI in Stage 1. Five numerical kernels are implemented pending Stage 2 validation and real-machine calibration; no official hardware scores yet. See [runner instructions](docs/runner.md) and [kernel definitions](docs/numerical_kernels.md).
+Stage 3: quantum-dynamics calibration preview. The runner and numerical-kernel smoke tests passed three-OS CI. Three driven quantum-dynamics cases are added pending validation; no official hardware scores yet. See [quantum dynamics](docs/quantum_dynamics.md). See [runner instructions](docs/runner.md) and [kernel definitions](docs/numerical_kernels.md).
 
 ## Goals
 
