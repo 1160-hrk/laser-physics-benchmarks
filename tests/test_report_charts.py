@@ -66,7 +66,7 @@ class ReportChartTests(unittest.TestCase):
         a,b=parallel(2.,4),parallel(1.,8)
         html=render(compare(a,b),"html")
         self.assertIn("auto (4/8)",html)
-        graphs=re.findall(r"<svg\\b.*?</svg>",html,flags=re.DOTALL)
+        graphs=re.findall(r"<svg\b.*?</svg>",html,flags=re.DOTALL)
         self.assertTrue(graphs)
         for graph in graphs:
             self.assertEqual(ElementTree.fromstring(graph).tag,
