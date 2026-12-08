@@ -1,6 +1,6 @@
 # Infrastructure preview
 
-Stage 5 adds three candidate parametric-optics cases to the five numerical kernels, three quantum-dynamics cases and two optical-propagation cases; SM01 remains an unscored integer smoke case. Quick and standard profiles contain candidate numerical kernels, quantum dynamics, optical propagation and parametric optics; extended is not yet implemented. Install with `uv sync` (lock generation pending) or in a Python 3.12 virtual environment with `python -m pip install -e .`.
+Stage 6 adds three candidate laser-dynamics cases to the five numerical kernels, three quantum-dynamics cases, two optical-propagation cases and three parametric-optics cases; SM01 remains an unscored integer smoke case. Quick and standard profiles contain candidate numerical kernels, quantum dynamics, optical propagation, parametric optics and laser dynamics; extended is not yet implemented. Install with `uv sync` (lock generation pending) or in a Python 3.12 virtual environment with `python -m pip install -e .`.
 
     uv run laserbench list
     uv run laserbench info
