@@ -38,6 +38,43 @@ class QuantumTests(unittest.TestCase):
         result[2] = result[2]*0
         self.assertFalse(case.validate(tuple(result))["passed"])
 
+    def test_sparse_jacobian_directional_derivative(self):
+        from laserbench.quantum_dynamics import tdse_prepare, real_rhs, real_jacobian
+        p = {"n":8,"duration":2.,"bandwidth":8.,"initial":"distributed"}
+        data = tdse_prepare(p)
+        rng = np.random.default_rng(22)
+        y, v = rng.normal(size=16), rng.normal(size=16)
+        t, h = 0.43, 1e-5
+        fd = (real_rhs(t,y+h*v,data)-real_rhs(t,y-h*v,data))/(2*h)
+        np.testing.assert_allclose(real_jacobian(t,data)@v,fd,atol=1e-8,rtol=1e-8)
+
+    def test_lindblad_against_dense_jump_operators(self):
+        from scipy.integrate import solve_ivp
+        from laserbench.quantum_dynamics import envelope, lindblad_prepare, lindblad_compute
+        case = get_case("QD03","smoke")
+        p,k,x,rho0 = lindblad_prepare(case.parameters)
+        n = len(x)
+        jumps = []
+        for j in range(1,n):
+            l = np.zeros((n,n),dtype=complex)
+            l[0,j] = np.sqrt(p["gamma"])
+            jumps.append(l)
+        def rhs(t,y):
+            rho = y.reshape(n,n)
+            h = envelope(t,p["duration"])*k.toarray()
+            f = -1j*(h@rho-rho@h)
+            for l in jumps:
+                q = l.conj().T@l
+                f += l@rho@l.conj().T-(q@rho+rho@q)/2
+            return f.ravel()
+        sol = solve_ivp(rhs,(0,p["duration"]),rho0.ravel(),
+                        method="DOP853",rtol=1e-11,atol=1e-13)
+        self.assertTrue(sol.success)
+        result = lindblad_compute(lindblad_prepare(p))
+        self.assertTrue(result[3])
+        np.testing.assert_allclose(result[2],sol.y[:,-1].reshape(n,n),
+                                   atol=2e-8,rtol=2e-8)
+
     def test_radau_matches_explicit(self):
         from laserbench.quantum_dynamics import tdse_prepare,tdse_compute,radau_compute
         p = {"n":8,"duration":2.,"bandwidth":8.,"rtol":1e-9,
