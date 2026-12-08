@@ -1,0 +1,22 @@
+# Design decision log
+
+Initial proposed decisions (2026-12-08). Subject to maintainer review.
+
+| ID | Decision | Rationale / limitation |
+| --- | --- | --- |
+| D001 | Personal private repository first; organization transfer preferred if lab adopts it | One canonical history; organization policy and permissions must be reviewed before transfer |
+| D002 | Python 3.12 + uv + NumPy/SciPy reference, optional PySCF | Portable installation and reproducibility; native library differences remain |
+| D003 | Double precision reference | Avoid misleading speedups from reduced precision |
+| D004 | Stable case revisions and fixed workloads | Prevent incomparable scores after algorithm or size changes |
+| D005 | Isolated worker processes and explicit thread policy | Prevent oversubscription; capture actual software environment |
+| D006 | Numerical validation gates all scores | Prevent speed at expense of physical accuracy |
+| D007 | Raw JSON primary, derived reports | Reanalysis without rerun; preserve provenance |
+| D008 | Separate latency, throughput, optimized backend and endurance | Different metrics answer different research questions |
+| D009 | No automatic public uploads, personal paths or lab-specific unpublished input | Privacy and research IP |
+| D010 | CI validates correctness, not hardware rankings | Shared/cloud runners are not controlled benchmark systems |
+| D011 | 10% Windows throughput is a review trigger | Availability, RAM, energy and stability determine practical value |
+| D012 | No global aggregate across differing case sets | Avoid biased scores when dependencies or memory limits differ |
+| D013 | Calibrate sizes before release, freeze afterwards | Initial runtime estimates are not measurements |
+| D014 | English repository documentation | Supports international collaboration and future organization ownership; maintainer may revise |
+
+Add new decisions with context, alternatives and consequences. Do not silently rewrite accepted historical decisions; supersede explicitly.
