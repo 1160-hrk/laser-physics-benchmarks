@@ -4,7 +4,6 @@ This is a review aid, not a signature verifier or official score issuer.
 """
 import hashlib
 import json
-import math
 import re
 
 from .registry import cases,get_case
@@ -119,6 +118,8 @@ def review_parallel(obj):
             reasons.append("not_current_catalog_identity")
     except ValueError:
         reasons.append("not_current_catalog_identity")
+    if c["category"] in ("quantum-chemistry","infrastructure"):
+        reasons.append("outside_reviewed_core_workloads")
     if c["profile"] not in PROFILE_JOBS or c["profile"]=="smoke":
         reasons.append("unsupported_performance_profile")
     if (current is None or obj["revision"]!=1 or obj["mode"]!=current["mode"]
