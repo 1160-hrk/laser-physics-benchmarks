@@ -10,7 +10,7 @@ QD01–QD03 use dimensionless time, hbar = 1, and double precision. They are syn
 
 ## TDSE
 
-The Hermitian Hamiltonian is H(t) = D + a(t) exp(-iDt) K exp(iDt), where D is an equally spaced real diagonal and K is an open nearest-neighbor chain with unit couplings. The drive envelope is a(t) = 0.6 + 0.4 cos(2 pi t/T). The initial state is the central site. The exact interaction-picture propagator is exp(-i K integral(a dt)); the laboratory-frame result includes exp(-iDt). A type-I orthonormal discrete sine transform diagonalizes K, giving an independent O(N log N) reference. The two-state limit is ordinary Rabi oscillation.
+The Hermitian Hamiltonian is H(t) = D + a(t) exp(-iDt) K exp(iDt), where D is an equally spaced real diagonal and K is an open nearest-neighbor chain with unit couplings. The drive envelope is a(t) = 0.6 + 0.4 cos(2 pi t/T). QD01 starts at the central site. QD02 starts with normalized amplitudes of equal modulus and a deterministic phase increment of 0.13 rad between adjacent sites, so that its full diagonal frequency range is populated. The exact interaction-picture propagator is exp(-i K integral(a dt)); the laboratory-frame result includes exp(-iDt). A type-I orthonormal discrete sine transform diagonalizes K, giving an independent O(N log N) reference. The two-state limit is ordinary Rabi oscillation.
 
 QD02 uses a wider diagonal bandwidth and real/imaginary splitting. For H=A+iB, the real generator is [[B,A],[-A,B]]. Supply an analytic sparse Jacobian to Radau. This is a multiscale oscillatory test of an implicit solver, not a claim that a unitary system is dissipatively stiff. DOP853 and Radau use different tolerances and are separate cases, not a controlled comparison of solver efficiency.
 
@@ -26,7 +26,7 @@ rtol=1e-8, atol=1e-10. Require Frobenius error, trace error, Hermiticity error a
 
 ## Timing and tests
 
-Preparation is untimed; integrate to a single fixed final observation time, including RHS, solver setup, adaptive stepping, Jacobian and factorization work. No plotting or full trajectory export. Report nfev, njev, nlu for each repetition, including warm-up; these are diagnostic quantities, not scores. Validation is untimed. Tests include Rabi oscillation, independent dense exponential, explicit/implicit agreement and rejection of corrupted outputs.
+Preparation is untimed; integrate to a single fixed final observation time, including RHS, solver setup, adaptive stepping, Jacobian and factorization work. No plotting or full trajectory export. Report nfev, njev, nlu for each repetition, including warm-up; these are diagnostic quantities, not scores. Validation is untimed. Tests include Rabi oscillation, independent dense exponential, explicit/implicit agreement, a centered directional finite-difference check of the sparse Jacobian, a dense explicit-jump Lindblad reference, and rejection of corrupted outputs.
 
 The solver tolerances are local error controls, not a guarantee of global physical accuracy. Full refinement and realistic rovibrational selection-rule cases (QD04) remain follow-up work. No claim of calibration until actual machines have run these sizes.
 
