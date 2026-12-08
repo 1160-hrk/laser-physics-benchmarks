@@ -100,10 +100,11 @@ def main():
     p.add_argument("profile")
     p.add_argument("--repeats", type=int, required=True)
     p.add_argument("--warmup", type=int, choices=(0, 1), required=True)
+    p.add_argument("--variant", type=int)
     a = p.parse_args()
     try:
         with redirect_stdout(sys.stderr):
-            result = execute(get_case(a.case, a.profile), a.repeats, bool(a.warmup))
+            result = execute(get_case(a.case, a.profile, variant=a.variant), a.repeats, bool(a.warmup))
     except Exception as exc:
         # Avoid exposing private filesystem paths from exception messages.
         result = {"status": "error", "reason": type(exc).__name__,
