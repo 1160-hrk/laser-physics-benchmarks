@@ -224,3 +224,6 @@ __marimo__/
 
 # macOS Finder metadata
 .DS_Store
+
+# Local calibration measurements and collections
+/results/
