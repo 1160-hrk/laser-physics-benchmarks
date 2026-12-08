@@ -252,6 +252,7 @@ def parallel_metric(obj,row):
                        and w["warmup"].get("status")=="passed"
                        and isinstance(w["warmup"].get("checks"),list)
                        and len(w["warmup"]["checks"])==1
+                       and isinstance(w["warmup"]["checks"][0],dict)
                        and w["warmup"]["checks"][0].get("passed") is True for w in records)):
             return None,workers,"invalid_warm_pool_startup"
     if (obj["mode"]=="sweep" and n!=obj["target_jobs"]) or (
