@@ -14,3 +14,5 @@ Each job has a response timeout. On timeout or invalid protocol the affected pro
 PS01 and PS02 have separate IDs and timing scopes. They must not be combined into a single relative score; report comparisons refuse mismatched identities. Direct cold/warm throughput ratios on the same machine can be diagnostic only. EN01 remains cold-process only in this change. No official score or real-machine PS02 result is claimed until measured.
 
 Initial calibration should repeat PS02 on both computers using the same commit and worker settings. QD02 Standard is deliberately much more compute-intensive than QD01; use Quick first to check runtime and validation. The variant set must not change between machines. Actual RAM, wall power and sustained performance remain separate measurements.
+
+The separate [EN02 endurance protocol](warm_endurance.md) uses the same worker lifecycle but repeats a fixed base case rather than sweep variants.
