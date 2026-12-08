@@ -16,3 +16,5 @@ Phases:
 - NumPy/SciPy BLAS/LAPACK build metadata, observable native runtime pools, PySCF OpenMP thread count, LibXC version where available. Build configuration is not runtime thread verification. Process CPU/wall is a rough utilization proxy, not an exact thread count. Paths are not exported.
 
 The wrappers perturb timing slightly, particularly for tiny operations. No separate disk I/O instrumentation, per-native-library CPU attribution or complete native thread tracing. Never infer a causal explanation merely from a faster phase or different BLAS build. Compare measured phase costs, convergence/call counts, storage and numerical results; investigate additional hypotheses separately. The existing benchmark case revisions and input digests remain unchanged. The diagnostic itself is revision 1. Official scoring remains disabled.
+
+For the controlled memory-budget and process-lifecycle follow-up, see [memory/lifecycle diagnostic](chemistry_memory.md).
