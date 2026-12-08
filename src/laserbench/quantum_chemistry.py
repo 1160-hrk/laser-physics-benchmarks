@@ -159,11 +159,11 @@ def chemistry_cases():
            "charge":0,"spin":0,"units":"Angstrom","max_memory_mb":memory,
            "max_cycle":100,"conv_tol":1e-9,"energy_tol":1e-6,
            "xc":"b3lyp","grid_level":3,"pyscf_version":PYSCF_VERSION}
-        result.append(Case("CH01",1,"quantum-chemistry",profile,
+        result.append(Case("CH01",2,"quantum-chemistry",profile,
                            "rhf-rks-b3lyp","float64","pyscf",p,
                            prepare,scf_compute,scf_validate,
                            estimated_bytes=estimate*1024**2))
-        result.append(Case("CH02",1,"quantum-chemistry",profile,
+        result.append(Case("CH02",2,"quantum-chemistry",profile,
                            "rhf-conventional-rmp2","float64","pyscf",p,
                            prepare,mp2_compute,mp2_validate,
                            estimated_bytes=estimate*1024**2))
