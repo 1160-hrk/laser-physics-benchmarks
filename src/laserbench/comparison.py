@@ -33,7 +33,8 @@ def identity(case):
     return tuple(case[k] for k in IDENTITY)
 
 
-def read_result(path):
+def parse_result(raw):
+    require(isinstance(raw,bytes) and len(raw)<=MAX_BYTES,"result exceeds 64 MiB or is not bytes")
     def unique(pairs):
         obj={}
         for k,v in pairs:
@@ -48,13 +49,14 @@ def read_result(path):
         if not math.isfinite(value):
             raise ValueError("nonfinite JSON number")
         return value
-    path=Path(path)
-    with path.open("rb") as f:
-        raw=f.read(MAX_BYTES+1)
-    require(len(raw)<=MAX_BYTES,"result exceeds 64 MiB")
     obj=json.loads(raw,object_pairs_hook=unique,parse_constant=bad_constant,parse_float=finite_float)
     require(isinstance(obj,dict) and obj.get("schema_version")==1,"unsupported result schema")
     return obj,hashlib.sha256(raw).hexdigest()
+
+
+def read_result(path):
+    with Path(path).open("rb") as f:
+        return parse_result(f.read(MAX_BYTES+1))
 
 
 def result_kind(obj):
