@@ -43,11 +43,16 @@ def read_result(path):
         return obj
     def bad_constant(_):
         raise ValueError("nonfinite JSON constant")
+    def finite_float(token):
+        value=float(token)
+        if not math.isfinite(value):
+            raise ValueError("nonfinite JSON number")
+        return value
     path=Path(path)
     with path.open("rb") as f:
         raw=f.read(MAX_BYTES+1)
     require(len(raw)<=MAX_BYTES,"result exceeds 64 MiB")
-    obj=json.loads(raw,object_pairs_hook=unique,parse_constant=bad_constant)
+    obj=json.loads(raw,object_pairs_hook=unique,parse_constant=bad_constant,parse_float=finite_float)
     require(isinstance(obj,dict) and obj.get("schema_version")==1,"unsupported result schema")
     return obj,hashlib.sha256(raw).hexdigest()
 
@@ -135,9 +140,9 @@ def single_row(a,b):
             row["notes"].append("no_warmup")
         for label,x in (("reference",a),("candidate",b)):
             pools=x.get("native_threadpools")
-            if not pools:
+            if not isinstance(pools,list) or not pools:
                 row["notes"].append(label+"_native_pools_unobserved")
-            elif any(p.get("num_threads")!=x["requested_native_threads"] for p in pools):
+            elif any(not isinstance(p,dict) or p.get("num_threads")!=x["requested_native_threads"] for p in pools):
                 row["notes"].append(label+"_native_pool_count_differs")
     return row
 
@@ -220,7 +225,9 @@ def parallel_metric(obj,row):
         or not positive(elapsed) or not isinstance(seg,list) or len(seg)!=1):
         return None,None,"incomplete_failed_capped_or_resumed"
     s=seg[0]
-    admit=s.get("admission",{}) if isinstance(s,dict) else {}
+    if not isinstance(s,dict) or not isinstance(s.get("admission"),dict):
+        return None,None,"invalid_admission_or_segment"
+    admit=s["admission"]
     workers=admit.get("workers")
     if (s.get("state")!="completed" or admit.get("capped") is not False
         or admit.get("requested_workers")!=row["requested_workers"]
