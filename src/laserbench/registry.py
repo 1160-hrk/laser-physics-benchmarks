@@ -1,5 +1,5 @@
 """Case contracts; no numerical-library imports in the parent process."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from hashlib import sha256
 import json
 from typing import Any, Callable
@@ -64,8 +64,16 @@ def cases() -> tuple[Case, ...]:
     return _CASES + kernel_cases() + quantum_cases() + optical_cases() + parametric_cases() + laser_cases() + chemistry_cases()
 
 
-def get_case(case_id: str, profile: str) -> Case:
+def get_case(case_id: str, profile: str, variant: int | None = None) -> Case:
     matches = [c for c in cases() if c.id == case_id and c.profile == profile]
     if len(matches) != 1:
         raise ValueError("Unknown or ambiguous case/profile")
-    return matches[0]
+    base = matches[0]
+    if variant is None:
+        return base
+    if case_id != "QD01" or not isinstance(variant,int) or not 0 <= variant < 64:
+        raise ValueError("unsupported sweep variant")
+    params = {**base.parameters,"sweep_variant":variant,
+              "bandwidth":1.0+0.25*(variant%8),
+              "duration":base.parameters["duration"]*(0.8+0.05*(variant//8))}
+    return replace(base,parameters=params,scored=False)

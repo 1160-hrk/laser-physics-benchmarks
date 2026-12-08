@@ -4,7 +4,7 @@ Reproducible scientific computing benchmarks for laser physics, nonlinear optics
 
 ## Status
 
-Stage 7: optional quantum-chemistry calibration preview. The runner, numerical kernels, quantum dynamics, optical propagation and parametric-optics smoke tests passed three-OS CI. Laser-dynamics smoke tests also passed three-OS CI. Two optional quantum-chemistry cases (RHF/RKS and MP2) are added pending validation; no official hardware scores yet. See [quantum dynamics](docs/quantum_dynamics.md), [optical propagation](docs/optical_propagation.md), [parametric optics](docs/parametric_optics.md) and [laser dynamics](docs/laser_dynamics.md). See [quantum chemistry](docs/quantum_chemistry.md), [runner instructions](docs/runner.md) and [kernel definitions](docs/numerical_kernels.md).
+Stage 8: parallel sweep and endurance calibration preview. The runner, numerical kernels, quantum dynamics, optical propagation and parametric-optics smoke tests passed three-OS CI. Laser-dynamics smoke tests also passed three-OS CI. The two optional chemistry cases also passed their three-OS CI matrix. PS01 and EN01 are added pending validation; no official hardware scores yet. See [quantum dynamics](docs/quantum_dynamics.md), [optical propagation](docs/optical_propagation.md), [parametric optics](docs/parametric_optics.md) and [laser dynamics](docs/laser_dynamics.md). See [quantum chemistry](docs/quantum_chemistry.md), [runner instructions](docs/runner.md) and [kernel definitions](docs/numerical_kernels.md).
 
 ## Goals
 
@@ -33,6 +33,10 @@ laserbench run --profile smoke
 ```
 
 This checks installation and result recording, not CPU performance. For candidate raw timings use `laserbench run --profile quick --category numerical-kernels`.
+
+## Parallel performance
+
+See [parallel sweeps and endurance](docs/parallel.md) for independent jobs, memory admission, checkpoint and resume commands. Results are local calibration data, not official scores.
 
 ## Initial target
 

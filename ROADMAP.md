@@ -11,8 +11,8 @@ Status labels: planned / in progress / implemented / verified. A stage is verifi
 | 4 | Optical propagation | NLSE soliton and later GNLSE; analytic and convergence checks | implemented (three-OS smoke CI passed; calibration pending) |
 | 5 | Parametric optics | three-wave mixing, pulsed OPA, OPO cavity map; balance and threshold tests | implemented (three-OS smoke CI passed; calibration pending) |
 | 6 | Laser dynamics | rate equations, mode-locking cavity map; steady-state and convergence checks | implemented (three-OS smoke CI passed; calibration pending) |
-| 7 | Quantum chemistry | optional PySCF RHF/DFT/MP2; fixed geometries and energy references | implemented (core and optional-backend CI pending; fixed external energies and calibration pending) |
-| 8 | Parallel sweeps and endurance | worker scaling, memory guard, resumable results, sustained throughput | planned |
+| 7 | Quantum chemistry | optional PySCF RHF/DFT/MP2; fixed geometries and energy references | implemented (all six CI jobs passed; fixed external energies and calibration pending) |
+| 8 | Parallel sweeps and endurance | worker scaling, memory guard, resumable results, sustained throughput | implemented (CI and calibration pending) |
 | 9 | Comparison and reporting | compatible case matching, relative metrics, missing-case handling | planned |
 | 10 | First real hardware comparison and v0.1.0 | Mac/Windows measurements, documented limitations, reproducible release | planned |
 

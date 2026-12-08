@@ -1,12 +1,14 @@
 """Command line interface for the infrastructure preview."""
 import argparse
 import json
+import math
 from datetime import datetime, timezone
 from pathlib import Path
 
 from . import __version__
 from .environment import metadata
-from .registry import cases
+from .registry import cases, get_case
+from .parallel import run_parallel, worker_options, PROFILE_JOBS
 from .runner import run, save_json
 
 
@@ -33,7 +35,43 @@ def main(argv=None):
     r.add_argument("--timeout", type=positive_int, default=300)
     r.add_argument("--no-warmup", action="store_true")
     r.add_argument("--output", type=Path)
+    for command in ("sweep","endurance"):
+        q = sub.add_parser(command)
+        q.add_argument("--benchmark",default="QD01")
+        q.add_argument("--profile",default="standard",choices=tuple(PROFILE_JOBS))
+        q.add_argument("--workers",default="1,2,4,8,auto" if command=="sweep" else "auto")
+        q.add_argument("--timeout",type=positive_int,default=300)
+        q.add_argument("--output",type=Path)
+        q.add_argument("--resume",action="store_true")
+        if command=="endurance":
+            q.add_argument("--hours",type=float,default=8.)
     args = p.parse_args(argv)
+    if args.command in ("sweep","endurance"):
+        try:
+            options = worker_options(args.workers)
+            case = get_case(args.benchmark,args.profile)
+            if args.command=="sweep" and case.id!="QD01":
+                raise ValueError("PS01 currently supports QD01 only")
+            if args.command=="endurance":
+                if len(options)!=1 or not math.isfinite(args.hours) or not 0<args.hours<=168:
+                    raise ValueError("endurance requires one worker option and 0 < hours <= 168")
+                target = args.hours*3600
+            else:
+                target = PROFILE_JOBS[args.profile]
+            if args.resume and not args.output:
+                raise ValueError("--resume requires the original --output")
+            output = args.output or Path("results") / (
+                args.command+"-"+datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S-%fZ.json"))
+            result = run_parallel(args.command,case,options,target,args.timeout,output,args.resume)
+        except (ValueError,OSError) as exc:
+            p.error(str(exc))
+        for row in result["configurations"]:
+            rate = row["valid_jobs_per_s"]
+            rate_text = f"{rate:.3f}" if rate is not None else "n/a"
+            print(f"workers={row['requested_workers']}: {row['valid_jobs']}/{row['attempted_jobs']} valid, {rate_text} jobs/s")
+        print(f"Results: {output}")
+        return 0 if all(row["complete"] and row["attempted_jobs"]==row["valid_jobs"] and row["valid_jobs"]>0
+                        for row in result["configurations"]) else 1
     if args.command == "list":
         print(json.dumps([c.metadata() for c in cases()], indent=2))
         return 0
