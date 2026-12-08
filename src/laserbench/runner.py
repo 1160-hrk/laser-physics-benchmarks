@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+from contextlib import nullcontext
 import subprocess
 import sys
 import tempfile
@@ -38,8 +39,18 @@ def run_case(case, repeats=3, threads=1, timeout=300, warmup=True):
     cmd = [sys.executable, "-m", "laserbench.worker", case.id, case.profile,
            "--repeats", str(repeats), "--warmup", str(int(warmup))]
     try:
-        process = subprocess.run(cmd, env=env, capture_output=True, text=True,
-                                 encoding="utf-8", errors="replace", timeout=timeout)
+        # Own scratch in the parent. On Windows native libraries can hold
+        # handles until process exit, so never delete from inside the worker.
+        scratch_context = (tempfile.TemporaryDirectory(prefix="laserbench-chem-")
+                           if case.backend == "pyscf" else nullcontext())
+        with scratch_context as scratch:
+            if scratch is not None:
+                config = Path(scratch) / "pyscf_config.py"
+                config.write_text("scf_hf_SCF_mute_chkfile = True\n", encoding="utf-8")
+                env.update(PYSCF_CONFIG_FILE=str(config), PYSCF_TMPDIR=scratch,
+                           TMPDIR=scratch, TMP=scratch, TEMP=scratch)
+            process = subprocess.run(cmd, env=env, capture_output=True, text=True,
+                                     encoding="utf-8", errors="replace", timeout=timeout)
         if process.returncode:
             result = {"status": "error", "reason": "worker_exit",
                       "returncode": process.returncode}
