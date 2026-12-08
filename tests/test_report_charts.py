@@ -59,3 +59,15 @@ class ReportChartTests(unittest.TestCase):
         self.assertEqual(bars("invalid",[{"label":"a","v":float("inf")}], [("v","series")],"s"),"")
         self.assertEqual(bars("boolean",[{"label":"a","v":True}], [("v","series")],"s"),"")
         self.assertIn("n/a",bars("mixed",[{"label":"a","v":1.},{"label":"b","v":None}],[("v","series")],"s"))
+
+    def test_svg_xml_and_auto_worker_label(self):
+        import re
+        from xml.etree import ElementTree
+        a,b=parallel(2.,4),parallel(1.,8)
+        html=render(compare(a,b),"html")
+        self.assertIn("auto (4/8)",html)
+        graphs=re.findall(r"<svg\\b.*?</svg>",html,flags=re.DOTALL)
+        self.assertTrue(graphs)
+        for graph in graphs:
+            self.assertEqual(ElementTree.fromstring(graph).tag,
+                             "{http://www.w3.org/2000/svg}svg")
