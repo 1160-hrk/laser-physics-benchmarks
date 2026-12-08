@@ -111,8 +111,14 @@ def single_row(a,b):
          "eligible_for_official_score":False,"notes":[]}
     if a:
         row["reference"],ea=single_metric(a)
+        if ea is None:
+            row["reference_min_s"],row["reference_max_s"]=min(a["times_s"]),max(a["times_s"])
+        row["reference_peak_rss"] = a.get("peak_rss")
     if b:
         row["candidate"],eb=single_metric(b)
+        if eb is None:
+            row["candidate_min_s"],row["candidate_max_s"]=min(b["times_s"]),max(b["times_s"])
+        row["candidate_peak_rss"] = b.get("peak_rss")
     if not a or not b:
         row["reason"]="missing_case"
     elif identity(a["case"])!=identity(b["case"]):
@@ -263,6 +269,19 @@ def compare_parallel(a,b):
                      "metric":"validated_jobs_per_s","reference":r,"candidate":c,
                      "relative_index":index,"reason":reason,"eligible_for_official_score":False,
                      "notes":["auto_machine_capacity_not_equal_worker_comparison"] if key=="auto" else []})
+    # Scaling is within one machine only; never use the other machine's baseline.
+    if compatible and a["mode"]=="sweep" and a["case"]["profile"]!="smoke":
+        for label,obj,indexed in (("reference",a,ia),("candidate",b,ib)):
+            baseline=indexed.get("1")
+            base,_,error=parallel_metric(obj,baseline) if baseline else (None,None,"missing")
+            if error is not None:
+                continue
+            for row in rows:
+                source=indexed.get(row["workers"])
+                rate,workers,err=parallel_metric(obj,source) if source else (None,None,"missing")
+                if err is None:
+                    row[label+"_speedup"]=rate/base
+                    row[label+"_parallel_efficiency"]=rate/base/workers
     return rows
 
 
