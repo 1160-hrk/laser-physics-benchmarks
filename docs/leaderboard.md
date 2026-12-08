@@ -29,3 +29,5 @@ Provide an enjoyable opt-in internal leaderboard on a lab-managed server. Member
 
 ## Deferred decisions
 Hosting OS, access method, authentication, reference machine, category weights and lab data-retention rules will be decided after the scoring and results schema are stable.
+
+The [local result collection](local_collection.md) is an offline precursor only. Its byte-preserving archive is not a sanitized submission format or an authenticated leaderboard.
