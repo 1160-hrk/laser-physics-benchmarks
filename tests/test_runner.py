@@ -74,9 +74,9 @@ class RunnerTests(unittest.TestCase):
             save_json({"x": 1}, output)
             self.assertEqual(json.loads(output.read_text()), {"x": 1})
 
-    def test_unsupported_profile(self):
+    def test_no_matching_case(self):
         proc = subprocess.run([sys.executable, "-m", "laserbench", "run",
-                               "--profile", "extended"], capture_output=True)
+                               "--profile", "extended", "--category", "quantum-chemistry"], capture_output=True)
         self.assertNotEqual(proc.returncode, 0)
 
 
