@@ -7,6 +7,7 @@ from html import escape
 from io import StringIO
 
 from .comparison import result_kind,index_cases,index_configs,single_metric,parallel_metric
+from .report_charts import render_charts
 
 
 def report_rows(obj):
@@ -104,8 +105,13 @@ def render(obj,format):
             '<style>body{font:15px system-ui,sans-serif;max-width:1200px;margin:2rem auto;padding:0 1rem;color:#243245}'
             'h1{font-size:1.7rem}p{line-height:1.5}.scroll{overflow:auto}table{border-collapse:collapse;width:100%}'
             'td,th{padding:.65rem;border-bottom:1px solid #dce2e9;text-align:left;white-space:nowrap}'
-            'th{background:#e9eef4}tbody tr:nth-child(even){background:#f7f9fb}</style>'
-            '<h1>'+escape(lines[0])+'</h1>'+summary+'<div class="scroll"><table><thead><tr>'+head+
+            'th{background:#e9eef4}tbody tr:nth-child(even){background:#f7f9fb}'
+            '.viz{margin:1.4rem 0;padding:1rem;border:1px solid #dce2e9;border-radius:8px;overflow:auto}'
+            '.viz h2{font-size:1.1rem;margin:0 0 .7rem}.viz svg{width:100%;max-width:900px;min-width:540px;height:auto;display:block}'
+            '.viz svg text{font:12px system-ui,sans-serif;fill:#243245}.viz svg .muted{fill:#64748b}'
+            '.gridline{stroke:#dce2e9;stroke-width:1}.baseline{stroke:#64748b;stroke-dasharray:4 3}'
+            '.trend{stroke:#2563eb;stroke-width:2;fill:none}.viz-note{font-size:.85rem;color:#475569}</style>'
+            '<h1>'+escape(lines[0])+'</h1>'+summary+render_charts(obj)+'<div class="scroll"><table><thead><tr>'+head+
             '</tr></thead><tbody>'+body+'</tbody></table></div></html>\n')
 
 
