@@ -38,6 +38,11 @@ def run_case(case, repeats=3, threads=1, timeout=300, warmup=True):
     start = perf_counter()
     cmd = [sys.executable, "-m", "laserbench.worker", case.id, case.profile,
            "--repeats", str(repeats), "--warmup", str(int(warmup))]
+    if "sweep_variant" in case.parameters:
+        cmd += ["--variant", str(case.parameters["sweep_variant"])]
+    # Isolate worker from parent Ctrl-C; timeout still kills the direct child.
+    process_group = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
+                     if os.name == "nt" else {"start_new_session": True})
     try:
         # Own scratch in the parent. On Windows native libraries can hold
         # handles until process exit, so never delete from inside the worker.
@@ -50,7 +55,7 @@ def run_case(case, repeats=3, threads=1, timeout=300, warmup=True):
                 env.update(PYSCF_CONFIG_FILE=str(config), PYSCF_TMPDIR=scratch,
                            TMPDIR=scratch, TMP=scratch, TEMP=scratch)
             process = subprocess.run(cmd, env=env, capture_output=True, text=True,
-                                     encoding="utf-8", errors="replace", timeout=timeout)
+                                     encoding="utf-8", errors="replace", timeout=timeout, **process_group)
         if process.returncode:
             result = {"status": "error", "reason": "worker_exit",
                       "returncode": process.returncode}
