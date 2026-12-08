@@ -178,6 +178,7 @@ def quantum_cases():
         "smoke": (12, 2., 8, 8., 6, 2.),
         "quick": (256, 20., 128, 20., 48, 15.),
         "standard": (2048, 40., 1024, 60., 192, 30.),
+        "extended": (16384, 40., 4096, 60., 768, 30.),
     }
     for profile,(n,t,nr,bw,nrho,trho) in configs.items():
         p = {"n":n,"duration":t,"bandwidth":2.,
@@ -185,13 +186,13 @@ def quantum_cases():
         cases.append(Case("QD01",1,"quantum-dynamics",profile,
                           "sparse-tdse-dop853","complex128","scipy",
                           p,tdse_prepare,tdse_compute,tdse_validate,
-                          estimated_bytes=4096*n))
+                          estimated_bytes=max(4096*n,256*1024**2) if profile=="extended" else 4096*n))
         p = {"n":nr,"duration":t,"bandwidth":bw,"initial":"distributed",
              "rtol":1e-7,"atol":1e-9,"validation_tol":2e-5}
         cases.append(Case("QD02",1,"quantum-dynamics",profile,
                           "real-split-sparse-radau","float64","scipy",
                           p,tdse_prepare,radau_compute,tdse_validate,
-                          estimated_bytes=16384*nr))
+                          estimated_bytes=max(16384*nr,512*1024**2) if profile=="extended" else 16384*nr))
         p = {"n":nrho,"duration":trho,"gamma":0.08,
              "rtol":1e-8,"atol":1e-10,"validation_tol":2e-6}
         cases.append(Case("QD03",1,"quantum-dynamics",profile,
