@@ -42,7 +42,7 @@ See [parallel sweeps and endurance](docs/parallel.md) for independent jobs, memo
 
 ## Compare results
 
-See [comparison and reports](docs/comparison.md). Use `laserbench compare results/mac.json results/windows.json --output results/comparison.json`, then `laserbench report results/comparison.json --format html --output results/comparison.html`. Indices are provisional until release calibration.
+See [comparison and reports](docs/comparison.md) and [offline HTML visualization](docs/report_visualization.md). Use `laserbench compare results/mac.json results/windows.json --output results/comparison.json`, then `laserbench report results/comparison.json --format html --output results/comparison.html`. Indices are provisional until release calibration.
 
 ## Release review
 
