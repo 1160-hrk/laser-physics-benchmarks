@@ -17,6 +17,8 @@ def execute(case, repeats, warmup):
         import numpy
         import scipy.fft
         import scipy.sparse
+        import scipy.integrate
+        import scipy.linalg
         from threadpoolctl import threadpool_limits
         limit = int(os.environ.get("LASERBENCH_NATIVE_THREADS", "1"))
         context = threadpool_limits(limits=limit)
