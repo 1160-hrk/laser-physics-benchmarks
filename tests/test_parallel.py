@@ -3,6 +3,7 @@ from pathlib import Path
 import unittest
 from unittest.mock import patch
 import sqlite3
+from contextlib import closing
 import json
 from laserbench.registry import get_case
 from laserbench.parallel import run_parallel,worker_options,admission,exclusive
@@ -31,7 +32,7 @@ class ParallelTests(unittest.TestCase):
             for config in report["configurations"]:
                 self.assertEqual(config["valid_jobs"],4,config)
                 self.assertTrue(config["complete"])
-            with sqlite3.connect(str(output)+".sqlite3") as db:
+            with closing(sqlite3.connect(str(output)+".sqlite3")) as db:
                 a,b=[[json.loads(r[0]) for r in db.execute(
                     "SELECT result FROM jobs WHERE config=? ORDER BY job",(k,))] for k in ("1","2")]
                 self.assertEqual([x["case"] for x in a],[x["case"] for x in b])
