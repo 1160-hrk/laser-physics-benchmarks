@@ -1,0 +1,2 @@
+# Keep the universal lock byte-identical across Windows and POSIX checkouts.
+uv.lock text eol=lf

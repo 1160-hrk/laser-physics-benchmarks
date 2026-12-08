@@ -17,6 +17,13 @@ def _read_command(args):
 
 
 def _cpu():
+    if sys.platform == "win32":
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0") as key:
+                return str(winreg.QueryValueEx(key, "ProcessorNameString")[0]).strip()
+        except OSError:
+            pass
     if sys.platform == "darwin":
         return _read_command(["sysctl", "-n", "machdep.cpu.brand_string"]) or platform.processor() or None
     if sys.platform.startswith("linux"):
@@ -57,6 +64,8 @@ def _git():
 
 
 def metadata():
+    import psutil
+    physical = psutil.cpu_count(logical=False)
     versions = {}
     for pkg in ("laserbench", "numpy", "scipy", "pyscf", "h5py", "threadpoolctl", "psutil"):
         try:
@@ -71,7 +80,7 @@ def metadata():
         "architecture": platform.machine(), "cpu_model": _cpu(),
         "logical_cpus": os.cpu_count(), "ram_bytes": _ram(),
         "wsl": wsl, "python": platform.python_version(), "packages": versions,
-        "physical_cpus": None, "power_mode": None,
+        "physical_cpus": physical, "power_mode": None,
         "ram_measurement": "installed" if sys.platform == "win32" else "OS-reported",
         "git": _git(),
     }
