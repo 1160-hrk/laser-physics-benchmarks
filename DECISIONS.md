@@ -27,4 +27,6 @@ Initial proposed decisions (2026-12-08). Subject to maintainer review.
 
 | D018 | Add fixed Extended core candidates without changing existing profiles | Scale dimensions and discretization while retaining the models and gates; defer larger chemistry and parallel profiles until their outstanding calibration questions are resolved. Full-size validity and practical resource costs require actual measurements. |
 
+| D019 | Separate structural schema, recorded-data review and release authorization | Version and hash a workload catalog, audit compatible core records without issuing official scores, and keep frozen reference/provenance/scientific sign-off as explicit release gates. |
+
 Add new decisions with context, alternatives and consequences. Do not silently rewrite accepted historical decisions; supersede explicitly.
