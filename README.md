@@ -4,7 +4,7 @@ Reproducible scientific computing benchmarks for laser physics, nonlinear optics
 
 ## Status
 
-Stage 4: optical-propagation calibration preview. The runner, numerical kernels and quantum-dynamics smoke tests passed three-OS CI. Two optical propagation cases are added pending validation; no official hardware scores yet. See [quantum dynamics](docs/quantum_dynamics.md) and [optical propagation](docs/optical_propagation.md). See [runner instructions](docs/runner.md) and [kernel definitions](docs/numerical_kernels.md).
+Stage 5: parametric-optics calibration preview. The runner, numerical kernels, quantum dynamics and optical-propagation smoke tests passed three-OS CI. Three parametric-optics cases are added pending validation; no official hardware scores yet. See [quantum dynamics](docs/quantum_dynamics.md), [optical propagation](docs/optical_propagation.md) and [parametric optics](docs/parametric_optics.md). See [runner instructions](docs/runner.md) and [kernel definitions](docs/numerical_kernels.md).
 
 ## Goals
 
