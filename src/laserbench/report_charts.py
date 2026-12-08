@@ -52,13 +52,15 @@ def bars(title,rows,series,unit,baseline=None,note=""):
     for tick in range(5):
         x=x0+plot*tick/4
         parts.append(f'<line x1="{x:.2f}" y1="{top}" x2="{x:.2f}" y2="{height-28}" class="gridline"/>'
-                     f'<text x="{x:.2f}" y="{height-10}" text-anchor="middle">{fmt(ceiling*tick/4)}</text>')
+                     f'<text x="{x:.2f}" y="{height-10}" text-anchor="middle">{fmt(ceiling*(tick/4))}</text>')
     if baseline is not None:
         x=x0+plot*baseline/ceiling
         parts.append(f'<line x1="{x:.2f}" y1="{top-5}" x2="{x:.2f}" y2="{height-28}" class="baseline"/>')
     for j,r in enumerate(rows):
         y=top+j*row_h
-        parts.append(f'<text x="8" y="{y+14}">{label(r["label"])}</text>')
+        name=str(r["label"])
+        short=name if len(name)<=24 else name[:21]+"..."
+        parts.append(f'<text x="8" y="{y+14}"><title>{label(name)}</title>{label(short)}</text>')
         for i,(key,_) in enumerate(series):
             value=number(r.get(key),True)
             by=y+i*18
@@ -89,8 +91,8 @@ def time_plot(title,points,unit,note,intervals=False):
         y=top+ph*(1-i/4)
         x=left+pw*i/4
         parts.append(f'<line x1="{left}" y1="{y:.2f}" x2="{left+pw}" y2="{y:.2f}" class="gridline"/>'
-                     f'<text x="{left-7}" y="{y+4:.2f}" text-anchor="end">{fmt(ymax*i/4)}</text>'
-                     f'<text x="{x:.2f}" y="{top+ph+19}" text-anchor="middle">{fmt(xmax*i/4)}</text>')
+                     f'<text x="{left-7}" y="{y+4:.2f}" text-anchor="end">{fmt(ymax*(i/4))}</text>'
+                     f'<text x="{x:.2f}" y="{top+ph+19}" text-anchor="middle">{fmt(xmax*(i/4))}</text>')
     parts.append(f'<text x="{left+pw/2}" y="240" text-anchor="middle">Active time (s)</text>')
     previous=None
     for x,y,segment,start in points:
