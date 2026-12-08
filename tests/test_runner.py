@@ -38,6 +38,24 @@ class RunnerTests(unittest.TestCase):
         result = run_case(self.case, timeout=0.000001)
         self.assertEqual(result["status"], "timeout")
 
+    def test_chemistry_scratch_lifetime(self):
+        from laserbench.registry import get_case
+        captured = []
+        def fake_run(*args, **kwargs):
+            directory = Path(kwargs["env"]["PYSCF_TMPDIR"])
+            captured.append(directory)
+            self.assertTrue(directory.is_dir())
+            self.assertIn("scf_hf_SCF_mute_chkfile = True",
+                          Path(kwargs["env"]["PYSCF_CONFIG_FILE"]).read_text())
+            (directory / "scratch-test.h5").write_bytes(b"test")
+            return SimpleNamespace(returncode=0, stdout='{"status":"passed"}')
+        case = replace(get_case("CH01","smoke"),estimated_bytes=0)
+        with patch("laserbench.runner.subprocess.run",side_effect=fake_run):
+            result = run_case(case,repeats=1,warmup=False)
+        self.assertEqual(result["status"],"passed")
+        self.assertEqual(len(captured),1)
+        self.assertFalse(captured[0].exists())
+
     def test_memory_skip(self):
         with patch("psutil.virtual_memory", return_value=SimpleNamespace(available=100)):
             result = run_case(replace(self.case, estimated_bytes=100))

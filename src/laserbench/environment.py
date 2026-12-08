@@ -58,7 +58,7 @@ def _git():
 
 def metadata():
     versions = {}
-    for pkg in ("laserbench", "numpy", "scipy", "pyscf", "threadpoolctl", "psutil"):
+    for pkg in ("laserbench", "numpy", "scipy", "pyscf", "h5py", "threadpoolctl", "psutil"):
         try:
             versions[pkg] = importlib.metadata.version(pkg)
         except importlib.metadata.PackageNotFoundError:
