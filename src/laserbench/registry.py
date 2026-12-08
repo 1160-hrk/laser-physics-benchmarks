@@ -56,7 +56,8 @@ _CASES = (
 
 def cases() -> tuple[Case, ...]:
     from .kernels import kernel_cases
-    return _CASES + kernel_cases()
+    from .quantum_dynamics import quantum_cases
+    return _CASES + kernel_cases() + quantum_cases()
 
 
 def get_case(case_id: str, profile: str) -> Case:
