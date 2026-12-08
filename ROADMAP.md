@@ -5,8 +5,8 @@ Status labels: planned / in progress / implemented / verified. A stage is verifi
 | Stage | Scope | Completion criteria | Status |
 | --- | --- | --- | --- |
 | 0 | Specification and contribution protocol | Maintainer reviews design, benchmarking rules, validation and migration policy | verified |
-| 1 | Package, CLI, registry, isolated runner, JSON schema, environment metadata | install and smoke test on three OS families; schema and CLI tests | implemented |
-| 2 | Numerical kernels | validated dense/sparse/FFT cases; deterministic workload revisions | planned |
+| 1 | Package, CLI, registry, isolated runner, JSON schema, environment metadata | install and smoke test on three OS families; schema and CLI tests | implemented (three-OS smoke CI passed; formal schema and lock pending) |
+| 2 | Numerical kernels | validated dense/sparse/FFT cases; deterministic workload revisions | implemented (CI and calibration pending) |
 | 3 | Quantum dynamics | TDSE, Lindblad, sparse Radau; independent reference tests | planned |
 | 4 | Optical propagation | NLSE soliton and later GNLSE; analytic and convergence checks | planned |
 | 5 | Parametric optics | three-wave mixing, pulsed OPA, OPO cavity map; balance and threshold tests | planned |
