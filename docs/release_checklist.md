@@ -12,14 +12,14 @@ This checklist separates a usable local development preview, a frozen scoring re
 | Compatibility screening | #44 historical controls; #45 local archive preflight | Actual private archive provenance and explicit semantic approval remain separate |
 | Ranking storage, authorization, backup | #47 and #48 Linux smoke logs; all five added tests in each passed | Synthetic fixtures; systemd activation not tested |
 | Loopback real TLS and transport bounds | #49 run 48262596540 succeeded | No production ingress; incomplete raw framing and capacity review |
-| Browser automation | #46 open; success not yet established | Must run actual browser job; not inferred from HTTP requests |
+| Browser automation | #51 succeeded in Chromium job 148169120151 after correcting the managed HTML referrer policy | PR regression evidence only; target-host and cross-browser checks remain |
 
 These identifiers identify historical CI evidence, not a release commitment. Retain the selected release commit's successful scientific summary and CI records before artifact expiry. Do not use CI durations or synthetic fixtures as reference scores.
 
 ## Gate A — local preview
 
 - [ ] Select a clean exact commit and locked environment; verify all intended CI jobs actually exist and passed at that revision.
-- [ ] Verify documented first-run command, report opening, no automatic upload and local result preservation on each target platform.
+- [ ] Verify documented first-run command, installed package and committed lock consistency, report opening, no automatic upload and local result preservation on each target platform. Locked CI setup-only checks are not full Standard runs.
 - [ ] Review full-size Standard suite results (including the short PS02 sweep) from actual target machines with recorded conditions, raw numerical validation and journals. Existing compatible archives should be reused where justified, not automatically rerun.
 - [ ] Review NL02 grid refinement, OP03 error margin, and any target-platform validation failures. Record unresolved limitations explicitly.
 - [ ] Check licensing, public documentation, dependency advisories and privacy; obtain maintainer review of the selected release candidate.
