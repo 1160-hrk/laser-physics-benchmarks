@@ -57,4 +57,6 @@ Initial proposed decisions (2026-12-08). Subject to maintainer review.
 
 | D033 | Read-only authenticated browser sessions separate from API bearer credentials | Reuse escaped ranking views; issue bounded process-local hashed session tokens in host-only Secure HttpOnly SameSite cookies. Recheck active credentials on requests, enforce same-origin login/logout and logout form tokens, restrict full history to owners. Keep measurement mutations in the explicit CLI API and require real browser/TLS staging before deployment. |
 
+| D034 | Verified administrator snapshots and non-overwriting recovery | Use SQLite online backup to include committed WAL state, validate the stored contract and integrity, and pin the standalone snapshot SHA-256. Restore only to a new path and explicitly switch service configuration after reviewing restored ownership, deletion and credential state. No automatic live replacement, backup upload or retention policy. |
+
 Add new decisions with context, alternatives and consequences. Do not silently rewrite accepted historical decisions; supersede explicitly.
