@@ -24,3 +24,19 @@ CCSD(T), TDDFT and larger basis sets are deferred until the core suite and memor
 References: https://pyscf.org/user/scf, https://pyscf.org/user/mp.html, https://pyscf.org/user/install.html. See PySCF documentation for method and library citations if using these results in publications.
 
 For performance diagnosis without altering the original benchmarks, see [instrumented chemistry runs](chemistry_diagnostics.md).
+
+
+## Standard revision 3: memory budget and observed-path comparability
+
+The real-machine memory/lifecycle calibration showed a path change with a 1024 MB PySCF budget in the reused macOS worker. At 2048 MB and 4096 MB, both tested platforms retained the AO integral cache after every observed J/K call and MP2 used NumPy arrays in all tested repetitions (fresh and reused). This motivates a fixed Standard budget of 2048 MB, not a machine-dependent setting. Smoke (128 MB) and Quick (384 MB) remain revision 2. Standard is revision 3, with a conservative 4 GiB estimated per-case memory requirement; the parent half-available-memory guard thus requires at least 8 GiB available. This is not a hard RSS bound. The numerical model, geometry, basis, convergence and validation gates remain unchanged.
+
+Revision 3 adds a lightweight observer around the actual get_jk and ao2mo calls during the timed compute, storing only cache byte counts (null if absent) and MP2 ovov storage types. It has small nonzero timing overhead, does not force a storage path, and does not retain integral arrays. Validation is still outside the compute timing. The observation is saved per warm-up and timed iteration in checks[].chemistry_path. It is not a complete trace of internal algorithms, allocation or I/O.
+
+A provisional Standard r3 comparison requires stable, matching observed cache presence and MP2 storage classes across all calls and all iterations, including warm-up. Mixed, unobserved, varying or mismatched paths retain raw timings but receive no comparison index. Legacy r2 pairs remain historical provisional comparisons with a warning that paths were unobserved; r2 and r3 cannot be compared as identical cases. Current-catalog aggregates exclude old Standard r2 chemistry. Schema v1 is extended additively; a numerically passed r3 Standard record must include the appropriate observation structure. Scientific validity does not imply path comparability. Chemistry remains excluded from release audit until the independent energy reference and real-machine r3 review are complete.
+
+Run on both machines from the same reviewed clean commit:
+
+    uv sync --locked --extra chemistry
+    uv run --locked --extra chemistry laserbench run --profile standard --category quantum-chemistry --threads 1 --repeats 3 --timeout 1800 --output results/chemistry-r3.json
+
+Do not substitute the instrumented memory-diagnostic timings for ordinary r3 measurements. Existing diagnostic results are preserved at their original revision and commit. A new Standard memory diagnostic uses the r3 base identity and conservative estimate; its separate instrumented timed scope remains unscored.

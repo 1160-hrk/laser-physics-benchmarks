@@ -1,5 +1,6 @@
 """Optional PySCF CPU workloads. No PySCF import during registry construction."""
 from .registry import Case
+from unittest.mock import patch
 
 PYSCF_VERSION = "2.15.0"
 
@@ -43,14 +44,51 @@ def make_scf(mol,p,method,reference=False):
     return mf
 
 
+def observed_scf(mf, observation):
+    """Capture cache presence after each actual J/K call, without phase timers."""
+    original=mf.get_jk
+    events=[]
+    def observed(*args,**kwargs):
+        result=original(*args,**kwargs)
+        eri=getattr(mf,"_eri",None)
+        events.append(int(eri.nbytes) if hasattr(eri,"nbytes") else None)
+        return result
+    with patch.object(mf,"get_jk",observed):
+        mf.kernel()
+    observation["jk_cache_bytes"]=events
+
+
+def observed_mp2(solver,observation):
+    original=solver.ao2mo
+    events=[]
+    def observed(*args,**kwargs):
+        eris=original(*args,**kwargs)
+        ovov=getattr(eris,"ovov",None)
+        storage=type(ovov).__module__+"."+type(ovov).__name__ if ovov is not None else None
+        # Store only metadata; never hold an extra reference to the integrals.
+        events.append(storage)
+        return eris
+    with patch.object(solver,"ao2mo",observed):
+        solver.kernel(with_t2=True)
+    observation["mp2_ovov_storage"]=events
+
+
+def solve_scf(mf,p,observation,method):
+    if p.get("path_observation")=="jk-cache-and-ovov-v1":
+        observed_scf(mf,observation.setdefault(method,{}))
+    else:
+        mf.kernel()
+
+
 def scf_compute(data):
     p,mol=data
     # Both full SCF solves are timed; molecule construction is not.
     hf=make_scf(mol,p,"rhf")
-    hf.kernel()
+    observation={}
+    solve_scf(hf,p,observation,"rhf")
     ks=make_scf(mol,p,"rks")
-    ks.kernel()
-    return data,hf,ks
+    solve_scf(ks,p,observation,"rks")
+    return (data,hf,ks,observation) if observation else (data,hf,ks)
 
 
 def scf_metrics(mf,mol):
@@ -88,24 +126,29 @@ def verify_scf(mf,mol,p,method):
 
 
 def scf_validate(result):
-    (p,mol),hf,ks=result
+    (p,mol),hf,ks=result[:3]
     h=verify_scf(hf,mol,p,"rhf")
     k=verify_scf(ks,mol,p,"rks")
     return {"passed":bool(h["passed"] and k["passed"]),
             "rhf":h,"rks":k,"basis_functions":int(mol.nao_nr()),
-            "electrons":int(mol.nelectron)}
+            "electrons":int(mol.nelectron),
+            **({"chemistry_path":result[3]} if len(result)==4 else {})}
 
 
 def mp2_compute(data):
     from pyscf import mp
     p,mol=data
     hf=make_scf(mol,p,"rhf")
-    hf.kernel()
+    observation={}
+    solve_scf(hf,p,observation,"rhf")
     if not hf.converged:
         return data,hf,None
     solver=mp.MP2(hf,frozen=None)
     solver.verbose=0
     solver.max_memory=p["max_memory_mb"]
+    if observation:
+        observed_mp2(solver,observation)
+        return data,hf,solver,observation
     solver.kernel(with_t2=True)
     return data,hf,solver
 
@@ -129,7 +172,7 @@ def explicit_mp2_energy(mol,hf):
 
 def mp2_validate(result):
     import numpy as np
-    (p,mol),hf,solver=result
+    (p,mol),hf,solver=result[:3]
     if solver is None or not np.isfinite(solver.e_corr):
         return {"passed":False,"reason":"hf_or_mp2_failed"}
     h=verify_scf(hf,mol,p,"rhf")
@@ -146,24 +189,28 @@ def mp2_validate(result):
             "reference_correlation_hartree":ref,"correlation_error_hartree":err,
             "energy_accounting_error_hartree":accounting,
             "energy_tolerance_hartree":p["energy_tol"],
-            "basis_functions":int(mol.nao_nr()),"electrons":int(mol.nelectron)}
+            "basis_functions":int(mol.nao_nr()),"electrons":int(mol.nelectron),
+            **({"chemistry_path":result[3]} if len(result)==4 else {})}
 
 
 def chemistry_cases():
     result=[]
     configs={"smoke":("h2",H2,"sto-3g",128,256),
              "quick":("co2",CO2,"cc-pvdz",384,768),
-             "standard":("benzene",BENZENE,"cc-pvdz",1024,2048)}
+             "standard":("benzene",BENZENE,"cc-pvdz",2048,4096)}
     for profile,(name,geometry,basis,memory,estimate) in configs.items():
         p={"molecule":name,"geometry":geometry,"basis":basis,
            "charge":0,"spin":0,"units":"Angstrom","max_memory_mb":memory,
            "max_cycle":100,"conv_tol":1e-9,"energy_tol":1e-6,
            "xc":"b3lyp","grid_level":3,"pyscf_version":PYSCF_VERSION}
-        result.append(Case("CH01",2,"quantum-chemistry",profile,
+        revision=3 if profile=="standard" else 2
+        if revision==3:
+            p["path_observation"]="jk-cache-and-ovov-v1"
+        result.append(Case("CH01",revision,"quantum-chemistry",profile,
                            "rhf-rks-b3lyp","float64","pyscf",p,
                            prepare,scf_compute,scf_validate,
                            estimated_bytes=estimate*1024**2))
-        result.append(Case("CH02",2,"quantum-chemistry",profile,
+        result.append(Case("CH02",revision,"quantum-chemistry",profile,
                            "rhf-conventional-rmp2","float64","pyscf",p,
                            prepare,mp2_compute,mp2_validate,
                            estimated_bytes=estimate*1024**2))

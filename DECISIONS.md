@@ -29,4 +29,6 @@ Initial proposed decisions (2026-12-08). Subject to maintainer review.
 
 | D019 | Separate structural schema, recorded-data review and release authorization | Version and hash a workload catalog, audit compatible core records without issuing official scores, and keep frozen reference/provenance/scientific sign-off as explicit release gates. |
 
+| D020 | Fix Standard chemistry at 2048 MB in revision 3 and gate comparisons on observed integral paths | Both measured platforms had stable cached AO and ndarray MP2 paths at 2048/4096 MB, unlike the reused macOS worker at 1024 MB. Preserve Quick/Smoke and historical results; record lightweight per-call metadata, reject unstable or incompatible paths for provisional comparison, and retain all raw times. Independent references and ordinary r3 calibration remain required. |
+
 Add new decisions with context, alternatives and consequences. Do not silently rewrite accepted historical decisions; supersede explicitly.

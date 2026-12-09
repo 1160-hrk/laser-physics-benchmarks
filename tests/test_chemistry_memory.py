@@ -16,7 +16,7 @@ class MemoryExperimentTests(unittest.TestCase):
         base=get_case("CH02","standard")
         a=diagnostic_case(base,1024)
         b=diagnostic_case(base,4096)
-        self.assertEqual(base.parameters["max_memory_mb"],1024)
+        self.assertEqual(base.parameters["max_memory_mb"],2048)
         self.assertEqual(b.parameters["max_memory_mb"],4096)
         self.assertNotEqual(a.metadata()["input_digest"],b.metadata()["input_digest"])
         self.assertEqual(b.timed_scope,"chemistry-memory-instrumented-v1")

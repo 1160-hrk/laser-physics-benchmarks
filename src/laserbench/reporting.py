@@ -6,7 +6,7 @@ from pathlib import Path
 from html import escape
 from io import StringIO
 
-from .comparison import result_kind,index_cases,index_configs,single_metric,parallel_metric
+from .comparison import result_kind,index_cases,index_configs,single_metric,parallel_metric,chemistry_path_signature
 from .report_charts import render_charts
 
 
@@ -25,8 +25,10 @@ def report_rows(obj):
         rows=[]
         for (ident,profile),x in sorted(index_cases(obj).items()):
             value,reason=single_metric(x)
+            path,path_reason=chemistry_path_signature(x) if reason is None else (None,None)
             rows.append({"id":ident,"profile":profile,"category":x["case"]["category"],
-                         "metric":"median_compute_s","candidate":value,"reason":reason,
+                         "metric":"median_compute_s","candidate":value,"reason":reason or path_reason,
+                         "candidate_chemistry_path":path,
                          "candidate_status":x.get("status"),
                          "requested_native_threads":x.get("requested_native_threads"),
                          "peak_rss_bytes":(x.get("peak_rss") or {}).get("bytes")})
@@ -66,7 +68,7 @@ def render(obj,format):
             "reference_min_s","reference_max_s","candidate_min_s","candidate_max_s",
             "reference_speedup","candidate_speedup","reference_parallel_efficiency","candidate_parallel_efficiency",
             "requested_native_threads","peak_rss_bytes","reference_status","candidate_status",
-            "reason","notes"]
+            "reference_chemistry_path","candidate_chemistry_path","reason","notes"]
     fields=[k for k in fields if any(k in row and row[k] is not None for row in rows)]
     kind=result_kind(obj)
     lines=["LaserBench — calibration report",

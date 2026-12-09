@@ -223,6 +223,9 @@
         },
         "warmup": {
           "type": "boolean"
+        },
+        "chemistry_path": {
+          "$ref": "#/$defs/chemistryPath"
         }
       },
       "required": [
@@ -319,6 +322,106 @@
                   "properties": {
                     "passed": {
                       "const": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "passed"
+              },
+              "case": {
+                "properties": {
+                  "id": {
+                    "const": "CH01"
+                  },
+                  "profile": {
+                    "const": "standard"
+                  },
+                  "revision": {
+                    "minimum": 3
+                  }
+                },
+                "required": [
+                  "id",
+                  "profile",
+                  "revision"
+                ]
+              }
+            },
+            "required": [
+              "status",
+              "case"
+            ]
+          },
+          "then": {
+            "properties": {
+              "checks": {
+                "items": {
+                  "required": [
+                    "chemistry_path"
+                  ],
+                  "properties": {
+                    "chemistry_path": {
+                      "required": [
+                        "rhf",
+                        "rks"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "passed"
+              },
+              "case": {
+                "properties": {
+                  "id": {
+                    "const": "CH02"
+                  },
+                  "profile": {
+                    "const": "standard"
+                  },
+                  "revision": {
+                    "minimum": 3
+                  }
+                },
+                "required": [
+                  "id",
+                  "profile",
+                  "revision"
+                ]
+              }
+            },
+            "required": [
+              "status",
+              "case"
+            ]
+          },
+          "then": {
+            "properties": {
+              "checks": {
+                "items": {
+                  "required": [
+                    "chemistry_path"
+                  ],
+                  "properties": {
+                    "chemistry_path": {
+                      "required": [
+                        "rhf",
+                        "mp2_ovov_storage"
+                      ]
                     }
                   }
                 }
@@ -999,6 +1102,55 @@
         "release_blockers",
         "official_eligible",
         "scored"
+      ]
+    },
+    "chemistrySCFPath": {
+      "type": "object",
+      "properties": {
+        "jk_cache_bytes": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "required": [
+        "jk_cache_bytes"
+      ]
+    },
+    "chemistryPath": {
+      "type": "object",
+      "properties": {
+        "rhf": {
+          "$ref": "#/$defs/chemistrySCFPath"
+        },
+        "rks": {
+          "$ref": "#/$defs/chemistrySCFPath"
+        },
+        "mp2_ovov_storage": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "required": [
+        "rhf"
       ]
     }
   }
