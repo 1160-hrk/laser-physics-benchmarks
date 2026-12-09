@@ -16,6 +16,10 @@ For parallel records require current base case and protocol, fixed target/varian
 
 The recorded environment checks require a clean reported commit, Python 3.12, pinned core dependency versions, CPU/OS/architecture/RAM metadata and WSL status. This does not authenticate the commit, dependency lock, execution, power conditions, exact effective threads or hardware identity. All recorded-data checks can pass while release authorization remains blocked. CLI exit 0 means recorded-data checks passed, not official eligibility; exit 1 means one or more checks failed. Malformed inputs are rejected with an error. Ordinary compare/report remains provisional.
 
+## Supplemental scientific checks
+
+See [scientific reference review](scientific_review.md) for the untimed quantum-dynamics reference comparison at Standard size and diagnostic Quick tolerance refinement. These checks supplement, rather than replace, recorded-data audits and release approval.
+
 ## Release gates and baseline procedure
 
 1. Complete scientific validation and representative full-size calibration; investigate chemistry path dependence and obtain external energy references before chemistry scoring.
