@@ -1,4 +1,4 @@
-"""Administrator-local persistent ranking series; no network listener or accounts.
+"""Persistent ranking series; local administrator mode or managed participant mode.
 
 Store only the validated, whitelisted projection of each submitted bundle.
 The original ZIP remains with its owner for independent re-audit.
@@ -17,6 +17,7 @@ from .registry import cases, get_case
 
 APPLICATION_ID=0x4C425253
 DB_VERSION=1
+MANAGED_DB_VERSION=2
 RANK_CONTRACT_VERSION=1
 MAX_RECORDS=1000
 DEFAULT_DB=Path("results/ranking.sqlite3")
@@ -51,6 +52,7 @@ def database(path,*,write=False,initialize=False):
     db=sqlite3.connect(path.as_uri()+"?mode="+mode,uri=True,timeout=10)
     try:
         db.execute("PRAGMA trusted_schema=OFF")
+        db.execute("PRAGMA foreign_keys=ON")
         if write or initialize:
             db.execute("PRAGMA secure_delete=ON")
             db.execute("BEGIN IMMEDIATE")
@@ -75,7 +77,7 @@ def database(path,*,write=False,initialize=False):
             db.execute(f"PRAGMA application_id={APPLICATION_ID}")
             db.execute(f"PRAGMA user_version={DB_VERSION}")
         else:
-            require(app==APPLICATION_ID and version==DB_VERSION,
+            require(app==APPLICATION_ID and version in (DB_VERSION,MANAGED_DB_VERSION),
                     "not a supported ranking database")
         yield db
         db.commit()
@@ -84,6 +86,14 @@ def database(path,*,write=False,initialize=False):
         raise
     finally:
         db.close()
+
+
+def is_managed(db):
+    return db.execute("PRAGMA user_version").fetchone()[0]==MANAGED_DB_VERSION
+
+
+def require_local(db):
+    require(not is_managed(db),"managed ranking database requires participant authorization")
 
 
 def checked_json(raw,checksum):
@@ -159,12 +169,16 @@ def check_add(db,cfg,item):
 def preview_bytes(path,raw,alias):
     item=inspect_bundle_bytes(raw,alias)
     with database(path) as db:
-        cfg=configuration(db)
-        result,duplicate=check_add(db,cfg,item)
-        return {"projection":item,"duplicate":duplicate,
-                "core_index":result["core_index"],"auto_index":result["auto_index"],
-                "reference_bundle_sha256":cfg["reference"]["bundle_sha256"],
-                "series_sha256":cfg["series_sha256"]}
+        require_local(db)
+        return preview_checked(db,configuration(db),item)
+
+
+def preview_checked(db,cfg,item):
+    result,duplicate=check_add(db,cfg,item)
+    return {"projection":item,"duplicate":duplicate,
+            "core_index":result["core_index"],"auto_index":result["auto_index"],
+            "reference_bundle_sha256":cfg["reference"]["bundle_sha256"],
+            "series_sha256":cfg["series_sha256"]}
 
 
 def add_bytes(path,raw,alias,expected_digest,expected_reference,expected_series):
@@ -178,18 +192,23 @@ def add(path,bundle_path,alias):
 
 
 def _add(path,item,expected=None):
-    alias=item["alias"]
     with database(path,write=True) as db:
-        cfg=configuration(db)
-        if expected is not None:
-            require(expected==(cfg["reference"]["bundle_sha256"],cfg["series_sha256"]),
-                    "ranking configuration changed since preview")
-        result,duplicate=check_add(db,cfg,item)
-        if duplicate:
-            return {"added":False,"alias":alias,"bundle_sha256":item["bundle_sha256"]}
-        data=canonical(item)
-        db.execute("INSERT INTO submissions(bundle_sha256,alias,imported_utc,data,checksum) VALUES(?,?,?,?,?)",
-                   (item["bundle_sha256"],alias,datetime.now(timezone.utc).isoformat(),data,digest(data)))
+        require_local(db)
+        return insert_checked(db,configuration(db),item,expected)
+
+
+def insert_checked(db,cfg,item,expected=None):
+    """Internal transaction helper; caller must enforce authorization first."""
+    alias=item["alias"]
+    if expected is not None:
+        require(expected==(cfg["reference"]["bundle_sha256"],cfg["series_sha256"]),
+                "ranking configuration changed since preview")
+    result,duplicate=check_add(db,cfg,item)
+    if duplicate:
+        return {"added":False,"alias":alias,"bundle_sha256":item["bundle_sha256"]}
+    data=canonical(item)
+    db.execute("INSERT INTO submissions(bundle_sha256,alias,imported_utc,data,checksum) VALUES(?,?,?,?,?)",
+               (item["bundle_sha256"],alias,datetime.now(timezone.utc).isoformat(),data,digest(data)))
     return {"added":True,"alias":alias,"bundle_sha256":item["bundle_sha256"],
             "core_index":result["core_index"],"auto_index":result["auto_index"]}
 
@@ -237,6 +256,7 @@ def remove(path,bundle_sha256):
     require(isinstance(bundle_sha256,str) and HASH.fullmatch(bundle_sha256),
             "specify full lowercase bundle SHA-256")
     with database(path,write=True) as db:
+        require_local(db)
         cfg=configuration(db)
         require(bundle_sha256!=cfg["reference"]["bundle_sha256"],"cannot remove pinned reference")
         cur=db.execute("DELETE FROM submissions WHERE bundle_sha256=?",(bundle_sha256,))
