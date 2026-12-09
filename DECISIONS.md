@@ -59,4 +59,6 @@ Initial proposed decisions (2026-12-08). Subject to maintainer review.
 
 | D034 | Verified administrator snapshots and non-overwriting recovery | Use SQLite online backup to include committed WAL state, validate the stored contract and integrity, and pin the standalone snapshot SHA-256. Restore only to a new path and explicitly switch service configuration after reviewing restored ownership, deletion and credential state. No automatic live replacement, backup upload or retention policy. |
 
+| D035 | Use the existing locked uv environment and benchmark suite for first-run onboarding | One cross-platform command after Git/uv setup; verify clean checkout and recorded package provenance, preserve exit status and raw data, provide an offline report index. No automatic Git update, global installation, power-setting changes or result transfer. |
+
 Add new decisions with context, alternatives and consequences. Do not silently rewrite accepted historical decisions; supersede explicitly.
