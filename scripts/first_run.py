@@ -12,6 +12,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tomllib
 import webbrowser
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -22,8 +23,36 @@ REPORTS={"core.html":"Core scientific workloads","chemistry.html":"Optional chem
 
 
 def git(root,*args):
-    return subprocess.check_output(["git","-C",str(root),*args],text=True,
+    return subprocess.check_output(["git","--no-replace-objects","-C",str(root),*args],text=True,
                                    stderr=subprocess.DEVNULL,timeout=15).strip()
+
+
+def committed_lock(root,commit):
+    # uv.lock is explicitly LF-normalized in .gitattributes on all platforms.
+    raw=subprocess.check_output(["git","--no-replace-objects","-C",str(root),
+                                 "show",commit+":uv.lock"],
+                                stderr=subprocess.DEVNULL,timeout=15)
+    if raw!=(root/"uv.lock").read_bytes():
+        raise ValueError("working lock bytes differ from the committed lock")
+    return sha256(raw).hexdigest()
+
+
+def package_check(root,env,chemistry):
+    from laserbench import __version__
+    from laserbench.release_review import PACKAGE_PINS
+    project=tomllib.loads((root/"pyproject.toml").read_text(encoding="utf-8"))["project"]
+    expected={**PACKAGE_PINS,"laserbench":project["version"]}
+    if chemistry:
+        for requirement in project["optional-dependencies"]["chemistry"]:
+            name,sep,pin=requirement.partition("==")
+            if not sep or not name or not pin:
+                raise ValueError("chemistry package pins are not exact")
+            expected[name]=pin
+    packages=env.get("packages")
+    if (__version__!=project["version"] or not isinstance(packages,dict)
+            or any(packages.get(name)!=pin for name,pin in expected.items())):
+        raise ValueError("installed package versions differ from the reviewed project pins; use the locked environment")
+    return {name:packages[name] for name in sorted(expected)}
 
 
 def preflight(root,chemistry):
@@ -36,13 +65,17 @@ def preflight(root,chemistry):
         raise ValueError("cannot identify the checked-out commit")
     if git(root,"status","--porcelain","--untracked-files=all"):
         raise ValueError("checkout is not clean; use a separate clean checkout without deleting your work")
+    lock_digest=committed_lock(root,commit)
     from laserbench import environment
+    if Path(environment.__file__).resolve()!=(root/"src"/"laserbench"/"environment.py").resolve():
+        raise ValueError("installed package is not the selected editable checkout")
     env=environment.metadata()
     if env.get("git")!={"commit":commit,"dirty":False}:
         raise ValueError("installed package does not report this clean checkout")
     if chemistry and any(find_spec(pkg) is None for pkg in ("pyscf","h5py")):
         raise ValueError("install chemistry with uv run --locked --extra chemistry")
-    return {"commit":commit,"lock_sha256":sha256((root/"uv.lock").read_bytes()).hexdigest(),
+    packages=package_check(root,env,chemistry)
+    return {"commit":commit,"lock_sha256":lock_digest,"packages":packages,
             "system":env["system"],"architecture":env["architecture"],
             "python":env["python"],"cpu_model":env["cpu_model"],
             "logical_cpus":env["logical_cpus"],"ram_bytes":env["ram_bytes"]}

@@ -12,7 +12,7 @@ From the repository directory, run:
 
     uv run --locked --python 3.12 python scripts/first_run.py
 
-uv prepares the locked project environment and may download Python and packages on the first run. This needs network access and a writable user environment. Subsequent runs can work offline when the environment and necessary cached dependencies are already available. The helper checks the Python minor version, clean Git checkout, recorded package commit and lock digest. It runs the existing Standard suite and creates a timestamped results directory. It does not alter workloads, thread policies, validation, power settings or scoring.
+uv prepares the locked project environment and may download Python and packages on the first run. This needs network access and a writable user environment. Subsequent runs can work offline when the environment and necessary cached dependencies are already available. The helper checks the Python minor version, clean Git checkout, installed editable source location, recorded package commit, raw working-lock bytes against the committed lock, and exact installed core package versions (including the optional chemistry pins when requested). This is a local consistency check, not a package signature or hardware provenance verifier. It runs the existing Standard suite and creates a timestamped results directory. It does not alter workloads, thread policies, validation, power settings or scoring.
 
 Use the following optional modes:
 

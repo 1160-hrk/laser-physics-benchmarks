@@ -4,6 +4,8 @@ from importlib.util import spec_from_file_location,module_from_spec
 from io import StringIO
 import json
 from pathlib import Path
+import hashlib
+import subprocess
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock,patch
@@ -64,6 +66,41 @@ class FirstRunTests(unittest.TestCase):
             with patch.object(first_run,"git",side_effect=["a"*40," M file"]):
                 with self.assertRaisesRegex(ValueError,"checkout is not clean"):
                     first_run.preflight(root,False)
+
+    def test_committed_lock_checks_raw_bytes(self):
+        with TemporaryDirectory() as d:
+            root=Path(d)
+            def git(*args):
+                return subprocess.check_output(["git","-C",d,*args],stderr=subprocess.PIPE).strip().decode()
+            git("init")
+            git("config","user.name","Fixture")
+            git("config","user.email","fixture@example.invalid")
+            git("config","commit.gpgsign","false")
+            (root/".gitattributes").write_text("uv.lock text eol=lf\n",encoding="utf-8")
+            raw=b"lock\n"
+            (root/"uv.lock").write_bytes(raw)
+            git("add",".")
+            git("commit","-m","fixture")
+            commit=git("rev-parse","HEAD")
+            self.assertEqual(first_run.committed_lock(root,commit),hashlib.sha256(raw).hexdigest())
+            (root/"uv.lock").write_bytes(b"lock\r\n")
+            with self.assertRaisesRegex(ValueError,"lock bytes differ"):
+                first_run.committed_lock(root,commit)
+
+    def test_package_pins_and_optional_chemistry(self):
+        from laserbench import __version__
+        from laserbench.release_review import PACKAGE_PINS
+        import tomllib
+        project=tomllib.loads((first_run.ROOT/"pyproject.toml").read_text(encoding="utf-8"))["project"]
+        env={"packages":{**PACKAGE_PINS,"laserbench":__version__}}
+        self.assertEqual(first_run.package_check(first_run.ROOT,env,False),env["packages"])
+        with self.assertRaisesRegex(ValueError,"package versions differ"):
+            first_run.package_check(first_run.ROOT,env,True)
+        env["packages"].update(dict(x.split("==") for x in project["optional-dependencies"]["chemistry"]))
+        self.assertEqual(first_run.package_check(first_run.ROOT,env,True),env["packages"])
+        env["packages"]["numpy"]="0.0"
+        with self.assertRaisesRegex(ValueError,"package versions differ"):
+            first_run.package_check(first_run.ROOT,env,False)
 
     def test_report_escapes_and_never_overwrites(self):
         with TemporaryDirectory() as d:
