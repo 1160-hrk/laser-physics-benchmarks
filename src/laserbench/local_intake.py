@@ -79,6 +79,7 @@ class Intake:
         return preview,ticket
 
     def commit(self,fields):
+        require(fields.get("consent")=="yes","explicit consent required")
         require(self.token_ok(fields["csrf"]),"invalid request token")
         self.expire()
         p=self.pending
@@ -120,4 +121,4 @@ def review(preview,ticket,csrf):
             "<label><input type='checkbox' name='consent' value='yes' required> "
             "I confirm storage of this measurement under this machine alias.</label>"
             "<p><button type='submit'>Confirm local registration</button> "
-            "<a href='/'>Cancel / return to rankings</a></p></form>")
+            "<a href='/'>Return without registering</a></p></form>")
