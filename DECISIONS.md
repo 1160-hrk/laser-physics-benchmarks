@@ -33,4 +33,6 @@ Initial proposed decisions (2026-12-08). Subject to maintainer review.
 
 | D021 | Standard-first local suite; optional endurance and chemistry | Prioritize ease of use for lab members. Retain existing case identities, shorten the routine sweep using existing QD02 Quick PS02 and distinct physical/logical worker options, preserve full calibration tools. No eight-hour requirement for ranking. Runtime goals are not validated yet. |
 
+| D022 | Derive operational guidance separately from hardware ranking | Compare one and up to four requested native threads for three representative BLAS/LAPACK/FFT workloads; use smallest tested process count within 5% of maximum valid QD02 Quick throughput. Label unmeasured strategies and unknown effective concurrency, preserve raw observations, and do not extrapolate a global optimum. |
+
 Add new decisions with context, alternatives and consequences. Do not silently rewrite accepted historical decisions; supersede explicitly.
