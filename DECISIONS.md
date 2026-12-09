@@ -41,4 +41,6 @@ Initial proposed decisions (2026-12-08). Subject to maintainer review.
 
 | D025 | Build a local leaderboard preview before deploying a server | Pin an explicit reference bundle SHA-256, compare exactly matching recorded commits and locks with complete Standard core coverage, and keep the Auto throughput rank separate. Optional chemistry, tuning and endurance do not affect core ranking. Treat results as self-reported and provisional; no automatic uploads, official release or server deployment. |
 
+| D026 | Explicit reviewed commit compatibility within a pinned local ranking series | Default to exact recorded commit match; permit cross-commit comparison only with a separately pinned administrator policy fixing the reference bundle, lock and approved commit list. Preserve per-entry provenance and current numerical identity checks. Never infer compatibility solely from version labels or submitted metadata. |
+
 Add new decisions with context, alternatives and consequences. Do not silently rewrite accepted historical decisions; supersede explicitly.
