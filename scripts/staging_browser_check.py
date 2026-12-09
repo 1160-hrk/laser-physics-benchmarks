@@ -33,7 +33,13 @@ def click(page,locator,status):
     with page.expect_navigation(wait_until="load") as event:
         locator.click()
     response=event.value
-    require(response is not None and response.status==status,"unexpected form/link status")
+    if response is None or response.status!=status:
+        # Report only numeric status and a coarse Origin class, never form data.
+        received=response.status if response is not None else 0
+        origin=response.request.header_value("origin") if response is not None else None
+        origin_class="missing" if origin is None else "null" if origin=="null" else "present"
+        print(f"Navigation status: expected={status} received={received} origin={origin_class}",file=sys.stderr)
+        raise RuntimeError("unexpected form/link status")
     return response
 
 
@@ -127,6 +133,8 @@ def main():
                         stage="unauthenticated and failed login"
                         response=navigate(pa,origin+"/",401)
                         require(response.headers.get("cache-control")=="no-store","missing cache control")
+                        require(response.headers.get("referrer-policy")=="same-origin","native form referrer policy mismatch")
+                        stage="failed native login form"
                         pa.locator("input[name=credential]").fill("x"*43)
                         click(pa,pa.get_by_role("button",name="Sign in",exact=True),401)
                         require(pa.get_by_role("alert").inner_text()=="Sign-in failed","failed login alert missing")
