@@ -40,3 +40,5 @@ The full fixed round-trip count is timed, including per-pass diagnostic energy c
     laserbench run --profile standard --category laser-dynamics --threads 1
 
 All cases are unscored candidates. The finer-grid reference adds untimed end-to-end runtime. Full rate-equation passive Q-switching, distributed gain and absorber dynamics, Maxwell–Bloch, KLM and Q-switched mode-locking remain possible extensions.
+
+See [supplemental reference review](laser_review.md) for untimed Standard-size checks of rates and discrete cavity maps.
