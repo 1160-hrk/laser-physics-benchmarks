@@ -8,6 +8,7 @@ import json
 import math
 from pathlib import Path
 import re
+import zlib
 from zipfile import ZipFile, BadZipFile, ZIP_STORED, ZIP_DEFLATED
 
 from .collection import ALIAS
@@ -25,7 +26,7 @@ REQUIRED={"core.json","parallel.json","guidance.json"}
 HASH=re.compile(r"[0-9a-f]{64}")
 CPU=re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._()+@,\-]{0,127}")
 ARCHES={"arm64","aarch64","x86_64","AMD64","x86","i386"}
-LABELS={"numerical-methods":"Numerical kernels","quantum-dynamics":"Quantum dynamics",
+LABELS={"numerical-kernels":"Numerical kernels","quantum-dynamics":"Quantum dynamics",
         "nonlinear-optics":"Nonlinear pulse propagation","parametric-optics":"Frequency conversion and gain",
         "laser-dynamics":"Laser dynamics"}
 
@@ -41,7 +42,7 @@ def read_bundle(path):
         infos=archive.infolist()
         names=[i.filename for i in infos]
         require(len(names)==len(set(names)) and set(names)<=(FILES|{"manifest.json"})
-                and {"manifest.json"}|REQUIRED<=set(names),"unexpected, duplicate or missing bundle members")
+                and ({"manifest.json"}|REQUIRED)<=set(names),"unexpected, duplicate or missing bundle members")
         require(all(not i.is_dir() and not i.flag_bits&1 and
                     i.compress_type in (ZIP_STORED,ZIP_DEFLATED) and
                     0<i.file_size<=MAX_MEMBER for i in infos)
@@ -134,7 +135,10 @@ def inspect_bundle(path,alias):
             "parallel configuration list mismatch")
     auto=None
     auto_reason="auto_not_tested"
-    if "auto" in configs:
+    _,_,baseline_error=parallel_metric(par,configs["1"])
+    if baseline_error:
+        auto_reason="invalid_one_worker_baseline"
+    elif "auto" in configs:
         rate,n,error=parallel_metric(par,configs["auto"])
         if not error:
             require(1e-9<=rate<=1e9 and n<=machine["logical_cpus"],"parallel metric out of bounds")
@@ -188,7 +192,7 @@ def build(reference_path,reference_digest,reference_alias,entries):
             require(candidate["bundle_sha256"] not in digests,"duplicate bundle bytes")
             row=score(ref,candidate)
         except (ValueError,KeyError,TypeError,AttributeError,OverflowError,OSError,
-                BadZipFile,RecursionError,RuntimeError):
+                BadZipFile,RecursionError,RuntimeError,EOFError,zlib.error):
             # Avoid publishing arbitrary exception text or local paths.
             excluded.append({"alias":alias,"reason":"bundle_or_compatibility_check_failed"})
             continue
