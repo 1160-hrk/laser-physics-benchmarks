@@ -68,8 +68,14 @@ class SuiteTests(unittest.TestCase):
             self.assertFalse(m["scored"])
             self.assertTrue((out/"core.html").is_file())
             self.assertTrue((out/"parallel.html").is_file())
+            self.assertTrue((out/"guidance.html").is_file())
+            guidance=json.loads((out/"guidance.json").read_text())
+            self.assertEqual(len(guidance["cases"]),16)
+            self.assertEqual(guidance["process_sweep"]["suggested_workers"],16)
+            self.assertEqual({r["id"] for r in guidance["cases"] if r["native_thread_test"]}, {"NM01","NM02","NM04"})
+            self.assertEqual(m["plan"]["native_probe_threads"],4)
             with ZipFile(out/"benchmark.zip") as z:
-                self.assertEqual(set(z.namelist()),{"manifest.json","core.json","parallel.json"})
+                self.assertEqual(set(z.namelist()),{"manifest.json","core.json","native.json","parallel.json","guidance.json"})
                 for name,digest in m["files"].items():
                     self.assertEqual(hashlib.sha256(z.read(name)).hexdigest(),digest)
             with self.assertRaises(FileExistsError):
