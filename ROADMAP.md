@@ -32,7 +32,7 @@ Stage 11 (in progress; offline preview merged after all eleven CI jobs passed; r
 
 ## Stage 12 — first-run experience
 
-Cross-platform first-run helper, clean-checkout preflight and offline report entry page implemented on a feature branch; locked setup CI pending. No benchmark contract changes. Production server selection, independent numerical review and release preparation remain separate gates.
+Cross-platform first-run helper, clean-checkout preflight and offline report entry page merged after all eleven CI jobs passed. Disposable existing-result ranking rehearsal implemented on a feature branch; synthetic CI and private real-bundle execution pending. No benchmark contract changes. Production server selection, independent numerical review and release preparation remain separate gates.
 
 ## Organization adoption
 The personal public development repository is the current canonical source. Prefer transfer to the laboratory organization once ownership, access, licensing and maintenance are agreed. If the lab instead wants an independent downstream variant, document fork/upstream ownership and release synchronization. Avoid unsynchronized copies. Recheck connector permissions, CI policy, secrets, Pages, remote URLs and branch protections after transfer. Do not transfer, publish or change permissions without the owner explicitly requesting it.
