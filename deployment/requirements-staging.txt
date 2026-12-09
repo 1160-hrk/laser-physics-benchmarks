@@ -1,0 +1,3 @@
+# Server runtime only; do not add this to the benchmark lock.
+# Direct dependency pin; resolved transitive dependencies are not yet hash-locked.
+gunicorn==27.0.1
