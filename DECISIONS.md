@@ -53,4 +53,6 @@ Initial proposed decisions (2026-12-08). Subject to maintainer review.
 
 | D031 | Authenticate the API and separate transfer consent from registration consent | Keep the prototype loopback-only; require a bearer credential for all routes, bounded ZIP input, a short-lived credential-bound single-use preview, and transactional authorization rechecks. Client refuses plaintext non-loopback origins and redirects, prompts before transmitting the full archive and again before registration. No production listener or public deployment. |
 
+| D032 | Share API dispatch with an HTTPS-only WSGI deployment adapter | Keep development HTTP listeners loopback-only. Require explicit Host and trusted WSGI HTTPS scheme; single process and single in-flight request with bounded global request admission. No new benchmark dependencies; select and pin server software separately, validate TLS and raw HTTP controls on staging before network access. |
+
 Add new decisions with context, alternatives and consequences. Do not silently rewrite accepted historical decisions; supersede explicitly.
