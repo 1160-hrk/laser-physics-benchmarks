@@ -24,6 +24,7 @@ class WarmWorker:
         self.messages=Queue()
         self.process=None
         self.reader=None
+        self.compute_process=None
 
     def start(self):
         env=dict(os.environ)
@@ -47,6 +48,21 @@ class WarmWorker:
         warmup=ready["warmup"]
         if warmup.get("status")!="passed":
             raise ProtocolError("worker warmup failed")
+        # A venv launcher can have a different PID from the actual interpreter.
+        # Resolve and retain a psutil handle privately; do not journal the PID.
+        import psutil
+        pid=ready.get("compute_pid")
+        if type(pid) is not int or pid<=0:
+            raise ProtocolError("missing compute process identity")
+        try:
+            candidate=psutil.Process(pid)
+            launcher=psutil.Process(self.process.pid)
+            if candidate.pid!=launcher.pid and launcher.pid not in [p.pid for p in candidate.parents()]:
+                raise ProtocolError("compute process is not launcher or descendant")
+            self.compute_process=candidate
+        except (psutil.Error,OSError):
+            # Missing permission or process observation does not invalidate numerical results.
+            self.compute_process=None
         return {"startup_wall_s":perf_counter()-start,
                 "warmup":warmup}
 
@@ -95,13 +111,24 @@ class WarmWorker:
                 "requested_repeats":1,"requested_warmup":False,
                 "worker_wall_s":perf_counter()-started,"timeout_s":self.timeout}
 
+    def kill_compute_process(self):
+        import psutil
+        proc=self.compute_process
+        if proc is not None and proc.pid!=self.process.pid:
+            try:
+                proc.kill()  # psutil checks PID reuse before signaling.
+            except (psutil.Error,OSError):
+                pass
+
     def close(self,kill=False):
         p=self.process
         if p is None:
             return
         try:
-            if kill and p.poll() is None:
-                p.kill()
+            if kill:
+                self.kill_compute_process()
+                if p.poll() is None:
+                    p.kill()
             if p.stdin and not p.stdin.closed:
                 try:
                     p.stdin.close()
@@ -110,6 +137,7 @@ class WarmWorker:
             try:
                 p.wait(timeout=5)
             except subprocess.TimeoutExpired:
+                self.kill_compute_process()
                 p.kill()
                 p.wait()
         finally:

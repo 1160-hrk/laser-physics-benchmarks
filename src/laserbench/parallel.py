@@ -301,6 +301,7 @@ def run_parallel(mode,case,options,target,timeout,output,resume=False,engine="co
                                                "cold-job-batch-wall-v1"),"scored":False}
     if manifest["id"]=="EN02":
         manifest["resource_sample_interval_s"]=SAMPLE_INTERVAL_S
+        manifest["resource_monitor_method"]="psutil-compute-workers-batch-boundary-v2"
     with exclusive(path),stop_on_interrupt() as stop:
         db=open_journal(path,manifest,resume)
         try:
