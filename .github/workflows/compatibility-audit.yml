@@ -39,3 +39,34 @@ jobs:
             ${{ runner.temp }}/current-screen.json
           if-no-files-found: error
           retention-days: 30
+      - name: Export exact reviewed source for disconnected private rehearsal
+        shell: bash
+        run: |
+          set -euo pipefail
+          export_dir="$RUNNER_TEMP/source-evidence"
+          mkdir "$export_dir"
+          head=$(git rev-parse HEAD)
+          test -z "$(git status --porcelain --untracked-files=all)"
+          git branch audit-snapshot "$head"
+          git bundle create "$export_dir/source.bundle" refs/heads/audit-snapshot
+          git clone --quiet --branch audit-snapshot "$export_dir/source.bundle" "$RUNNER_TEMP/offline-checkout"
+          test "$(git -C "$RUNNER_TEMP/offline-checkout" rev-parse HEAD)" = "$head"
+          test -z "$(git -C "$RUNNER_TEMP/offline-checkout" status --porcelain)"
+          git -C "$RUNNER_TEMP/offline-checkout" bundle verify "$export_dir/source.bundle"
+          python - "$export_dir" "$head" <<'PY'
+          import hashlib, json, sys
+          from pathlib import Path
+          p=Path(sys.argv[1])
+          data={"schema_version":1,"kind":"offline-source-evidence",
+                "commit":sys.argv[2],"ref":"refs/heads/audit-snapshot",
+                "source_bundle_sha256":hashlib.sha256((p/"source.bundle").read_bytes()).hexdigest(),
+                "lock_sha256":hashlib.sha256(Path("uv.lock").read_bytes()).hexdigest(),
+                "official":False}
+          (p/"source-evidence.json").write_text(json.dumps(data,indent=2)+"\n",encoding="utf-8")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: offline-source-evidence
+          path: ${{ runner.temp }}/source-evidence/
+          if-no-files-found: error
+          retention-days: 30
