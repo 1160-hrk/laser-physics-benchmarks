@@ -1,9 +1,9 @@
 """Real TLS and Gunicorn smoke test using disposable synthetic records (Linux staging)."""
 from contextlib import contextmanager
 from http.client import HTTPSConnection
-import re
 import os
 from pathlib import Path
+import re
 import socket
 import ssl
 import subprocess
@@ -108,12 +108,14 @@ def main():
         context=ssl.create_default_context(cafile=str(cert))
         command=[str(Path(sys.executable).parent/"gunicorn"),"--config",
                  str(ROOT/"deployment/gunicorn_staging.py"),"laserbench.rank_wsgi:from_environment()"]
+        # Capture ordinary trust before adding the disposable test certificate.
+        untrusted_context=ssl.create_default_context()
         with patch.dict(os.environ,{"SSL_CERT_FILE":str(cert)}):
             ca=Client("https://"+host,a["credential"])
             cb=Client("https://"+host,b["credential"])
             with running_server(command,env,root,port,context):
                 try:
-                    request(port,ssl.create_default_context(),"GET","/v1/board")
+                    request(port,untrusted_context,"GET","/v1/board")
                 except ssl.SSLCertVerificationError:
                     pass
                 else:
@@ -131,8 +133,8 @@ def main():
                 rejected(lambda: cb.remove(ph),400,"cross-owner deletion accepted")
 
                 cookie,csrf=browser_login(port,context,host,a["credential"])
-                require(request(port,context,"GET","/",headers={"Cookie":cookie})[0]==200,
-                        "browser board failed")
+                status,_,body=request(port,context,"GET","/",headers={"Cookie":cookie})
+                require(status==200 and b"Candidate" in body,"browser board failed")
                 form_headers={"Cookie":cookie,"Content-Type":"application/x-www-form-urlencoded",
                               "Origin":"https://"+host}
                 require(request(port,context,"POST","/logout",urlencode({"csrf":"invalid"}),
