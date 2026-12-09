@@ -31,4 +31,6 @@ Initial proposed decisions (2026-12-08). Subject to maintainer review.
 
 | D020 | Fix Standard chemistry at 2048 MB in revision 3 and gate comparisons on observed integral paths | Both measured platforms had stable cached AO and ndarray MP2 paths at 2048/4096 MB, unlike the reused macOS worker at 1024 MB. Preserve Quick/Smoke and historical results; record lightweight per-call metadata, reject unstable or incompatible paths for provisional comparison, and retain all raw times. Independent references and ordinary r3 calibration remain required. |
 
+| D021 | Standard-first local suite; optional endurance and chemistry | Prioritize ease of use for lab members. Retain existing case identities, shorten the routine sweep using existing QD02 Quick PS02 and distinct physical/logical worker options, preserve full calibration tools. No eight-hour requirement for ranking. Runtime goals are not validated yet. |
+
 Add new decisions with context, alternatives and consequences. Do not silently rewrite accepted historical decisions; supersede explicitly.
