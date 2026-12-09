@@ -24,7 +24,7 @@ PS02 persistent-worker QD01/QD02 sweeps: all ten CI jobs passed; DOP853 Standard
 
 ## User-facing benchmark
 
-Prioritize a short one-command Standard suite (target 5–10 minutes on typical lab machines; actual calibration pending). Use the unchanged 16 Standard serial workloads and short QD02 Quick PS02 sweep with one, physical-core count when distinct, and auto. Optional chemistry is separate. Quick and Extended are selectable. Endurance is opt-in, with 15-minute checks and optional eight-hour dedicated-node operation; never a required routine benchmark or leaderboard gate. Full scientific validation and frozen-reference review remain release gates. Suite wrapper implemented; CI and measured end-to-end runtimes pending.
+Prioritize a short one-command Standard suite (target 5–10 minutes on typical lab machines; actual calibration pending). Use the unchanged 16 Standard serial workloads and short QD02 Quick PS02 sweep with one, physical-core count when distinct, and auto. Optional chemistry is separate. Quick and Extended are selectable. Endurance is opt-in, with 15-minute checks and optional eight-hour dedicated-node operation; never a required routine benchmark or leaderboard gate. Full scientific validation and frozen-reference review remain release gates. Suite wrapper and operating guidance implemented: short native-thread probes for NM01/NM02/NM04, measured QD02 Quick worker recommendation, and clearly labeled general guidance for every measured case. CI and measured end-to-end runtimes pending.
 
 ## Post-release: lab leaderboard
 
