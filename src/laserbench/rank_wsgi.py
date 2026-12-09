@@ -15,6 +15,7 @@ from time import monotonic
 from . import participant_store as members, ranking_store as store
 from .comparison import require
 from .managed_api import Pending, MAX_RESPONSE, dispatch_request
+from .rank_browser import Browser, ROUTES
 
 HOST=re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?(?::[0-9]{1,5})?")
 WINDOW_SECONDS=60
@@ -37,6 +38,7 @@ class Application:
         with store.database(self.db_path) as db:
             members.managed(db)
         self.pending=Pending(self.db_path)
+        self.browser=Browser(self.db_path,self.host)
         self.lock=Lock()
         self.requests=deque()
 
@@ -55,15 +57,28 @@ class Application:
         start_response(f"{status} {HTTPStatus(status).phrase}",headers)
         return [data]
 
+    def html_response(self,start_response,status,body,cookie):
+        data=body.encode("utf-8")
+        if len(data)>MAX_RESPONSE:
+            status,data=503,b"Response limit exceeded"
+            cookie=None
+        headers=[("Content-Type","text/html; charset=utf-8"),("Content-Length",str(len(data))),
+                 ("Cache-Control","no-store"),("X-Content-Type-Options","nosniff"),
+                 ("Referrer-Policy","no-referrer"),("X-Frame-Options","DENY"),
+                 ("Content-Security-Policy","default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")]
+        if cookie is not None:
+            headers.append(("Set-Cookie",cookie))
+        start_response(f"{status} {HTTPStatus(status).phrase}",headers)
+        return [data]
+
     def __call__(self,environ,start_response):
         def respond(status,result):
             return self.response(start_response,status,result)
         # Trust only the WSGI server's scheme, never a client forwarding header.
         if (environ.get("wsgi.url_scheme")!="https" or
                 environ.get("HTTP_HOST","").lower()!=self.host or
-                environ.get("SCRIPT_NAME","")!="" or
-                "HTTP_ORIGIN" in environ or "HTTP_SEC_FETCH_SITE" in environ):
-            return respond(403,{"error":"HTTPS CLI API only"})
+                environ.get("SCRIPT_NAME","")!=""):
+            return respond(403,{"error":"HTTPS and configured host required"})
         # Preview tickets are process-local; no multi-process deployment.
         if environ.get("wsgi.multiprocess") is not False:
             return respond(503,{"error":"single process required"})
@@ -71,6 +86,7 @@ class Application:
             return respond(503,{"error":"service busy"})
         try:
             self.pending.expire()
+            self.browser.expire()
             now=monotonic()
             while self.requests and self.requests[0]<=now-WINDOW_SECONDS:
                 self.requests.popleft()
@@ -99,6 +115,12 @@ class Application:
                 require(isinstance(raw,bytes) and len(raw)==n,"incomplete request body")
                 return raw
 
+            if path in ROUTES:
+                status,body,cookie=self.browser.handle(environ,method,path,query,read_body)
+                return self.html_response(start_response,status,body,cookie)
+            # Browser cookies never authorize the bearer-only API.
+            if "HTTP_ORIGIN" in environ or "HTTP_SEC_FETCH_SITE" in environ:
+                return respond(403,{"error":"HTTPS CLI API only"})
             auth=environ.get("HTTP_AUTHORIZATION")
             status,result=dispatch_request(self.db_path,self.pending,method,
                                            path+("?" + query if query else ""),
