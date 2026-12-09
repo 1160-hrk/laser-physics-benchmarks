@@ -55,4 +55,6 @@ Initial proposed decisions (2026-12-08). Subject to maintainer review.
 
 | D032 | Share API dispatch with an HTTPS-only WSGI deployment adapter | Keep development HTTP listeners loopback-only. Require explicit Host and trusted WSGI HTTPS scheme; single process and single in-flight request with bounded global request admission. No new benchmark dependencies; select and pin server software separately, validate TLS and raw HTTP controls on staging before network access. |
 
+| D033 | Read-only authenticated browser sessions separate from API bearer credentials | Reuse escaped ranking views; issue bounded process-local hashed session tokens in host-only Secure HttpOnly SameSite cookies. Recheck active credentials on requests, enforce same-origin login/logout and logout form tokens, restrict full history to owners. Keep measurement mutations in the explicit CLI API and require real browser/TLS staging before deployment. |
+
 Add new decisions with context, alternatives and consequences. Do not silently rewrite accepted historical decisions; supersede explicitly.
