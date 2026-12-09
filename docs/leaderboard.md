@@ -1,9 +1,23 @@
 # Laboratory leaderboard (planned)
 
-Status: design proposal, not implemented. Schedule after the core benchmark suite and real-machine comparison have been validated.
+Status: offline preview implemented on a feature branch; authenticated server and official release remain planned. The preview can be developed independently of the optional endurance run.
 
 ## Purpose
 Provide an enjoyable opt-in internal leaderboard on a lab-managed server. Members can run the same benchmark release on their own machines and voluntarily submit results. The leaderboard is not a measure of individual research ability.
+
+## Offline preview
+
+The first implementation consumes only the canonical local Standard `benchmark.zip` files created by the runner. It does not extract ZIPs to disk or upload data. Use an explicit machine alias, not an individual's name. Pin the reference archive by SHA-256 (PowerShell: `Get-FileHash -Algorithm SHA256`; macOS: `shasum -a 256`). Keep those original bytes locally; changing the reference changes the ranking series.
+
+    uv run --locked laserbench leaderboard --reference results/reference/benchmark.zip --reference-sha256 FULL_LOWERCASE_SHA256 --reference-alias M4-Pro --entry Windows-i9 results/windows/benchmark.zip --output results/leaderboard.html
+
+Replace FULL_LOWERCASE_SHA256 with the actual 64-character lowercase digest. Repeat --entry ALIAS ZIP to add machines. Use --format json with a new output path for structured data. Existing outputs are never overwritten. The board includes the reference and accepted candidates; rejected entries are listed and produce exit status 2. Input paths and raw user-supplied guidance are not exported. Diagnostic archives with additional NL02 or endurance JSONs are not canonical Standard bundles: use the original standard/benchmark.zip instead.
+
+The provisional core index is the geometric mean over exactly 16 valid Standard core cases, normalized to a fixed reference of 1000. Categories have their own geometric means; chemistry, native-thread probes and endurance are excluded. The separate Auto index uses uncapped, uninterrupted QD02 Quick PS02 with 32 validated jobs and a valid one-worker baseline. It reflects whole-machine throughput, not equal-worker performance. An unavailable Auto value never becomes a zero and does not remove a valid core ranking. Equal numerical scores share a rank; statistical ties are not inferred.
+
+The intake checks bounded compressed/uncompressed sizes, allowed filenames, duplicate entries, SHA-256 digests, current case identities, fixed serial measurement policy, timing/check consistency, environment metadata, pinned core dependency versions, and matching reference commit and lock digest. It does not verify that a self-reported machine actually ran the code, that the lock was used, or that unrelated workloads were absent. Core records with unobserved native pools remain labeled. Optional files are parsed and hash-checked but their metrics are not used in rankings. Do not submit measurements from CI or uncontrolled loads as official references. The current prototype intentionally compares only exactly matching recorded benchmark commits; later releases need an explicit compatibility registry.
+
+No remote server, persistent participant account, public submission, cryptographic authentication, history or official score is implemented in this stage. The ZIP reader has local-input safeguards but is not a complete security boundary for untrusted network requests.
 
 ## Proposed architecture
 - Keep the benchmark runner offline-capable and independent of the server.

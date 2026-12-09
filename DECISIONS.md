@@ -39,4 +39,6 @@ Initial proposed decisions (2026-12-08). Subject to maintainer review.
 
 | D024 | Revise only Extended NL02 to a 16384-point candidate | The 32768-point r1 failed existing gates on both machines. Local exploratory 16384-point/2000-step and 4000-step runs agree within 3.97e-8; unchanged thresholds and physical parameters. Do not claim a root-cause fix or full continuum convergence. Preserve Standard identities; require target-platform validation. |
 
+| D025 | Build a local leaderboard preview before deploying a server | Pin an explicit reference bundle SHA-256, compare exactly matching recorded commits and locks with complete Standard core coverage, and keep the Auto throughput rank separate. Optional chemistry, tuning and endurance do not affect core ranking. Treat results as self-reported and provisional; no automatic uploads, official release or server deployment. |
+
 Add new decisions with context, alternatives and consequences. Do not silently rewrite accepted historical decisions; supersede explicitly.

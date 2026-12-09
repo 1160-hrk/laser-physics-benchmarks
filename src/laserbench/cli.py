@@ -92,6 +92,13 @@ def main(argv=None):
     export_parser=collection_sub.add_parser("export")
     export_parser.add_argument("digest")
     export_parser.add_argument("--output",type=Path,required=True)
+    lb=sub.add_parser("leaderboard",help="build an offline provisional Standard leaderboard")
+    lb.add_argument("--reference",type=Path,required=True)
+    lb.add_argument("--reference-sha256",required=True)
+    lb.add_argument("--reference-alias",required=True)
+    lb.add_argument("--entry",nargs=2,action="append",default=[],metavar=("ALIAS","ZIP"))
+    lb.add_argument("--format",choices=("html","json"),default="html")
+    lb.add_argument("--output",type=Path,required=True)
     c = sub.add_parser("compare")
     c.add_argument("reference",type=Path)
     c.add_argument("candidate",type=Path)
@@ -101,6 +108,17 @@ def main(argv=None):
     q.add_argument("--format",choices=("html","csv","md"),default="html")
     q.add_argument("--output",type=Path)
     args = p.parse_args(argv)
+    if args.command=="leaderboard":
+        from zipfile import BadZipFile
+        import zlib
+        from .leaderboard import build,write_preview
+        try:
+            board=build(args.reference,args.reference_sha256,args.reference_alias,args.entry)
+            write_preview(board,args.output,args.format)
+            print(f"Provisional local leaderboard: {args.output} ({len(board['entries'])} included, {len(board['excluded'])} excluded)")
+            return 0 if not board["excluded"] else 2
+        except (ValueError,OSError,TypeError,KeyError,AttributeError,OverflowError,BadZipFile,RuntimeError,RecursionError,EOFError,zlib.error) as exc:
+            p.error(str(exc))
     if args.command=="benchmark":
         from .benchmark_suite import run_suite
         output=args.output_dir or Path("results")/(
