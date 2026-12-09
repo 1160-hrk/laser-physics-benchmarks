@@ -1,6 +1,6 @@
 # Laboratory leaderboard (planned)
 
-Status: offline preview, compatibility series, persistent ranking store and local browser dashboard merged; opt-in local browser import merged; managed participant ownership merged; authenticated loopback API and explicit client merged; HTTPS-only WSGI deployment adapter merged; authenticated browser views implemented on a feature branch. Authenticated server and official release remain planned. The preview can be developed independently of the optional endurance run.
+Status: offline preview, compatibility series, persistent ranking store and local browser dashboard merged; opt-in local browser import merged; managed participant ownership merged; authenticated loopback API and explicit client merged; HTTPS-only WSGI deployment adapter merged; authenticated browser views merged; verified administrator snapshot and recovery commands implemented on a feature branch. Authenticated server and official release remain planned. The preview can be developed independently of the optional endurance run.
 
 ## Purpose
 Provide an enjoyable opt-in internal leaderboard on a lab-managed server. Members can run the same benchmark release on their own machines and voluntarily submit results. The leaderboard is not a measure of individual research ability.
@@ -121,6 +121,10 @@ The HTTPS WSGI application also exposes a read-only browser interface at the con
 Authenticated participants may browse the shared rankings and selected-run machine details. Full measurement history is visible only to the assigned participant. The browser does not support measurement registration or deletion; continue to use the authenticated rank-client for those operations. Browser cookies do not authenticate API requests. No anonymous rankings, third-party scripts, or automatic uploads are enabled. The existing local viewer remains separate.
 
 The HTTPS adapter still requires a real WSGI server, TLS configuration, restricted host access and staging verification before any network deployment. Browser tests exercise the WSGI contract, not an actual browser or TLS connection.
+
+## Backup and recovery
+
+The trusted administrator can create consistent SQLite snapshots and restore them to new, unused paths with a pinned SHA-256. See [administrator backup and recovery](ranking_deployment.md#administrator-backup-and-recovery). Backups contain private account and ownership metadata and must not be distributed as ranking exports.
 
 ## Proposed architecture
 - Keep the benchmark runner offline-capable and independent of the server.
