@@ -6,6 +6,19 @@ Reproducible scientific computing benchmarks for laser physics, nonlinear optics
 
 Stage 10: real-machine calibration preparation. The runner, numerical kernels, quantum dynamics, optical propagation and parametric-optics smoke tests passed three-OS CI. Laser-dynamics smoke tests also passed three-OS CI. The two optional chemistry cases also passed their three-OS CI matrix. PS01 and EN01 also passed six-job CI. Provisional comparison and reporting passed all six CI jobs; no official hardware scores yet. See [quantum dynamics](docs/quantum_dynamics.md), [optical propagation](docs/optical_propagation.md), [parametric optics](docs/parametric_optics.md) and [laser dynamics](docs/laser_dynamics.md). See [quantum chemistry](docs/quantum_chemistry.md), [runner instructions](docs/runner.md) and [kernel definitions](docs/numerical_kernels.md).
 
+## Run the benchmark
+
+From a clean checkout of the same reviewed commit:
+
+    uv sync --locked
+    uv run --locked laserbench benchmark
+
+Standard is the default. Quick and Extended are selected with `--profile quick` or `--profile extended`; optional PySCF cases with `--chemistry` after installing the chemistry extra. Long endurance is a separate opt-in command:
+
+    uv run --locked laserbench endurance --benchmark QD02 --profile standard --engine warm --workers 8 --hours 8 --timeout 1800 --output results/endurance-8h.json
+
+See [user benchmark instructions](docs/benchmark_suite.md) for modes, local HTML and ZIP results, worker selection, and shorter endurance checks. No automatic uploads or official scores.
+
 ## Goals
 
 - Compare macOS, Windows, Linux and WSL2 on realistic research workloads.
