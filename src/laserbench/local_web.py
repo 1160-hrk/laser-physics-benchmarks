@@ -139,6 +139,9 @@ def create_server(db_path,port=8765,*,allow_import=False):
     require(type(port) is int and 0<=port<=65535,"invalid port")
     # Fail before binding if the database or ranking contract is invalid.
     store.board(db_path)
+    if allow_import:
+        with store.database(db_path) as db:
+            store.require_local(db)
     intake=local_intake.Intake(db_path) if allow_import else None
 
     class Handler(BaseHTTPRequestHandler):
