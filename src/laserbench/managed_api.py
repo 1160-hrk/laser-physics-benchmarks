@@ -1,5 +1,4 @@
 """Authenticated loopback API prototype; not a production HTTP server."""
-from hashlib import sha256
 from http.server import BaseHTTPRequestHandler
 from secrets import token_urlsafe, compare_digest
 from time import monotonic
@@ -57,6 +56,60 @@ class Pending:
             expected_series=p["series_sha256"],consent=True)
 
 
+def dispatch_request(db_path,pending,method,path,auth,read_body):
+    """Transport-independent API protocol; caller validates transport and serializes pending state."""
+    if len(auth)!=1 or not auth[0].startswith("Bearer "):
+        return 401,{"error":"authentication required"}
+    credential=auth[0][7:]
+    try:
+        aliases=members.aliases(db_path,credential)
+    except ValueError:
+        return 401,{"error":"authentication required"}
+    except (sqlite3.Error,OSError,KeyError,TypeError):
+        return 503,{"error":"database unavailable"}
+    try:
+        require(len(path)<=1024 and path.startswith("/") and
+                not path.startswith("//"),"invalid path")
+        url=urlsplit(path)
+        require(not url.fragment,"invalid path")
+        q=parse_qs(url.query,keep_blank_values=True,max_num_fields=1,strict_parsing=True)
+        if method=="GET" and url.path in ("/v1/aliases","/v1/board"):
+            require(not q,"unexpected query")
+            result={"aliases":aliases} if url.path.endswith("aliases") else store.board(db_path)
+        elif method=="GET" and url.path=="/v1/history":
+            require(set(q)=={"alias"} and len(q["alias"])==1,"invalid query")
+            result={"history":members.history(db_path,credential,q["alias"][0])}
+        elif method=="POST" and url.path=="/v1/preview":
+            require(set(q)=={"alias"} and len(q["alias"])==1,"invalid query")
+            alias=checked_alias(q["alias"][0])
+            require(alias in aliases,"unassigned alias")
+            result=pending.preview(credential,read_body(MAX_ZIP,"application/zip"),alias)
+        elif method=="POST" and url.path=="/v1/confirm":
+            require(not q,"unexpected query")
+            raw=read_body(1024,"application/json")
+            def unique(pairs):
+                out={}
+                for k,v in pairs:
+                    require(k not in out,"duplicate key")
+                    out[k]=v
+                return out
+            obj=json.loads(raw,object_pairs_hook=unique)
+            require(isinstance(obj,dict) and set(obj)=={"ticket","consent"}
+                    and obj["consent"] is True,"consent required")
+            result=pending.confirm(credential,obj["ticket"])
+        elif method=="DELETE" and url.path=="/v1/submission":
+            require(set(q)=={"digest"} and len(q["digest"])==1,"invalid query")
+            result=members.remove(db_path,credential,q["digest"][0])
+        else:
+            return 404,{"error":"unknown endpoint"}
+    except (ValueError,KeyError,TypeError,AttributeError,OverflowError,
+            RecursionError,BadZipFile,EOFError,zlib.error,RuntimeError):
+        return 400,{"error":"invalid, unauthorized or incompatible operation"}
+    except (sqlite3.Error,OSError):
+        return 503,{"error":"database or request unavailable"}
+    return 200,result
+
+
 def create_server(db_path,port=8766):
     require(type(port) is int and 0<=port<=65535,"invalid port")
     with store.database(db_path) as db:
@@ -108,64 +161,9 @@ def create_server(db_path,port=8766):
                     or self.headers.get_all("Origin") or self.headers.get_all("Sec-Fetch-Site")):
                 self.response(403,{"error":"local API only"})
                 return
-            auth=self.headers.get_all("Authorization") or []
-            if len(auth)!=1 or not auth[0].startswith("Bearer "):
-                self.response(401,{"error":"authentication required"})
-                return
-            credential=auth[0][7:]
-            try:
-                aliases=members.aliases(db_path,credential)
-            except ValueError:
-                self.response(401,{"error":"authentication required"})
-                return
-            except (sqlite3.Error,OSError,KeyError,TypeError):
-                self.response(503,{"error":"database unavailable"})
-                return
-            try:
-                require(len(self.path)<=1024 and self.path.startswith("/") and
-                        not self.path.startswith("//"),"invalid path")
-                url=urlsplit(self.path)
-                require(not url.fragment,"invalid path")
-                q=parse_qs(url.query,keep_blank_values=True,max_num_fields=1,strict_parsing=True)
-                if method=="GET" and url.path in ("/v1/aliases","/v1/board"):
-                    require(not q,"unexpected query")
-                    result={"aliases":aliases} if url.path.endswith("aliases") else store.board(db_path)
-                elif method=="GET" and url.path=="/v1/history":
-                    require(set(q)=={"alias"} and len(q["alias"])==1,"invalid query")
-                    result={"history":members.history(db_path,credential,q["alias"][0])}
-                elif method=="POST" and url.path=="/v1/preview":
-                    require(set(q)=={"alias"} and len(q["alias"])==1,"invalid query")
-                    alias=checked_alias(q["alias"][0])
-                    require(alias in aliases,"unassigned alias")
-                    result=pending.preview(credential,self.read_body(MAX_ZIP,"application/zip"),alias)
-                elif method=="POST" and url.path=="/v1/confirm":
-                    require(not q,"unexpected query")
-                    raw=self.read_body(1024,"application/json")
-                    # Exact fixed shape, rejecting duplicate keys and non-boolean consent.
-                    def unique(pairs):
-                        out={}
-                        for k,v in pairs:
-                            require(k not in out,"duplicate key")
-                            out[k]=v
-                        return out
-                    obj=json.loads(raw,object_pairs_hook=unique)
-                    require(isinstance(obj,dict) and set(obj)=={"ticket","consent"}
-                            and obj["consent"] is True,"consent required")
-                    result=pending.confirm(credential,obj["ticket"])
-                elif method=="DELETE" and url.path=="/v1/submission":
-                    require(set(q)=={"digest"} and len(q["digest"])==1,"invalid query")
-                    result=members.remove(db_path,credential,q["digest"][0])
-                else:
-                    self.response(404,{"error":"unknown endpoint"})
-                    return
-            except (ValueError,KeyError,TypeError,AttributeError,OverflowError,
-                    RecursionError,BadZipFile,EOFError,zlib.error,RuntimeError):
-                self.response(400,{"error":"invalid, unauthorized or incompatible operation"})
-                return
-            except (sqlite3.Error,OSError):
-                self.response(503,{"error":"database or request unavailable"})
-                return
-            self.response(200,result)
+            status,result=dispatch_request(db_path,pending,method,self.path,
+                                           self.headers.get_all("Authorization") or [],self.read_body)
+            self.response(status,result)
 
         def do_GET(self):
             self.dispatch("GET")
