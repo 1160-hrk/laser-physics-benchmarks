@@ -26,4 +26,4 @@ The damped sine response is a synthetic model; finite-grid quadrature, spectral 
     laserbench run --profile quick --category nonlinear-optics --threads 1
     laserbench run --profile standard --category nonlinear-optics --threads 1
 
-FFT workers are requested explicitly. The refined NL02 reference is deliberately untimed but increases end-to-end duration. Peak memory includes reference validation. All cases remain unscored until real-machine calibration. Extended sizes and more advanced dispersion/propagation models remain deferred.
+FFT workers are requested explicitly. The refined NL02 reference is deliberately untimed but increases end-to-end duration. Peak memory includes reference validation. All cases remain unscored until real-machine calibration. See [Extended](extended.md) for the larger NL01 workload and revised NL02 candidate, including the observed instability and remaining convergence checks. More advanced dispersion/propagation models remain deferred.
