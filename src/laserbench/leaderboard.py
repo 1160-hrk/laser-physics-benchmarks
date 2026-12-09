@@ -157,10 +157,37 @@ def geometric(values):
     return math.exp(math.fsum(math.log(x) for x in values)/len(values))
 
 
-def score(reference,candidate):
-    require(reference["commit"]==candidate["commit"] and
-            reference["lock_sha256"]==candidate["lock_sha256"],
-            "different benchmark commit or dependency lock")
+def read_series(path,expected_sha256):
+    """Administrator-controlled compatibility policy, never read from submissions."""
+    require(isinstance(expected_sha256,str) and HASH.fullmatch(expected_sha256),
+            "pin the full series policy SHA-256")
+    with Path(path).open("rb") as stream:
+        raw=stream.read(65537)
+    require(len(raw)<=65536,"series policy exceeds size limit")
+    policy,digest=parse_result(raw)
+    require(digest==expected_sha256,"series policy digest mismatch")
+    require(set(policy)=={"schema_version","kind","series_id","reference_bundle_sha256",
+                          "lock_sha256","approved_commits"} and
+            policy.get("kind")=="leaderboard-series","invalid series policy fields")
+    require(type(policy["schema_version"]) is int,"invalid series schema version")
+    require(isinstance(policy["series_id"],str) and
+            re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}",policy["series_id"]),
+            "invalid series identifier")
+    for name in ("reference_bundle_sha256","lock_sha256"):
+        require(isinstance(policy[name],str) and HASH.fullmatch(policy[name]),
+                "invalid series digest")
+    commits=policy["approved_commits"]
+    require(isinstance(commits,list) and 1<=len(commits)<=256 and
+            all(isinstance(c,str) and re.fullmatch(r"[0-9a-f]{40}",c) for c in commits)
+            and len(set(commits))==len(commits),"invalid approved commits")
+    return policy,digest
+
+
+def score(reference,candidate,approved_commits=None):
+    compatible=(reference["commit"]==candidate["commit"] if approved_commits is None
+                else reference["commit"] in approved_commits and candidate["commit"] in approved_commits)
+    require(compatible and reference["lock_sha256"]==candidate["lock_sha256"],
+            "unapproved benchmark commit or different dependency lock")
     ratios={i:1000*reference["core"][i]["median_s"]/v["median_s"]
             for i,v in candidate["core"].items()}
     categories={}
@@ -173,13 +200,22 @@ def score(reference,candidate):
             "case_indices":ratios,"auto_index":auto}
 
 
-def build(reference_path,reference_digest,reference_alias,entries):
+def build(reference_path,reference_digest,reference_alias,entries,*,series_path=None,series_sha256=None):
     require(isinstance(reference_digest,str) and HASH.fullmatch(reference_digest),
             "pin the full reference bundle SHA-256")
     require(len(entries)<=MAX_ENTRIES,"too many entries")
     ref=inspect_bundle(reference_path,reference_alias)
     require(ref["bundle_sha256"]==reference_digest,"reference digest mismatch")
-    rows=[score(ref,ref)]
+    require((series_path is None)==(series_sha256 is None),"provide series policy and digest together")
+    policy=None
+    approved=None
+    if series_path is not None:
+        policy,_=read_series(series_path,series_sha256)
+        require(policy["reference_bundle_sha256"]==reference_digest and
+                policy["lock_sha256"]==ref["lock_sha256"],"series reference or lock mismatch")
+        approved=set(policy["approved_commits"])
+        require(ref["commit"] in approved,"reference commit not approved")
+    rows=[score(ref,ref,approved)]
     seen={reference_alias}
     digests={reference_digest}
     excluded=[]
@@ -190,7 +226,7 @@ def build(reference_path,reference_digest,reference_alias,entries):
         try:
             candidate=inspect_bundle(path,alias)
             require(candidate["bundle_sha256"] not in digests,"duplicate bundle bytes")
-            row=score(ref,candidate)
+            row=score(ref,candidate,approved)
         except (ValueError,KeyError,TypeError,AttributeError,OverflowError,OSError,
                 BadZipFile,RecursionError,RuntimeError,EOFError,zlib.error):
             # Avoid publishing arbitrary exception text or local paths.
@@ -204,16 +240,19 @@ def build(reference_path,reference_digest,reference_alias,entries):
         row["auto_rank"]=(1+sum(r["auto_index"] is not None and
                                 r["auto_index"]>row["auto_index"] for r in rows)
                           if row["auto_index"] is not None else None)
-    return {"schema_version":1,"kind":"leaderboard-preview","policy_version":1,
+    return {"schema_version":1,"kind":"leaderboard-preview","policy_version":2,
             "official":False,"self_reported":True,"reference_bundle_sha256":reference_digest,
             "reference_alias":reference_alias,"commit":ref["commit"],
+            "series_id":policy["series_id"] if policy else None,
+            "series_sha256":series_sha256,"approved_commits":sorted(approved) if approved is not None else [ref["commit"]],
             "lock_sha256":ref["lock_sha256"],"entries":rows,"excluded":excluded,
             "limitations":["Preview only; no scientific release approval or authenticated measurements.",
                 "Core index: geometric mean of all 16 Standard single-thread time ratios, reference = 1000.",
                 "Auto index: uncapped QD02 Quick PS02 jobs/s ratio, separate from core; excludes startup.",
                 "Optional chemistry, native-thread probes and endurance do not enter either index.",
-                "Power/load conditions are self-reported; equal commit and lock do not imply equal OS/library behavior.",
-                "One entry per explicit machine alias; exact numerical ties share rank; no statistical tie inference."]}
+                "Power/load conditions are self-reported; approved commits and equal locks do not imply equal OS/library behavior.",
+                "One entry per explicit machine alias; exact numerical ties share rank; no statistical tie inference.",
+                "Cross-commit compatibility is an explicit administrator review decision, not a proof of identical execution."]}
 
 
 def render_html(board):
@@ -227,14 +266,16 @@ def render_html(board):
           '.scroll{overflow-x:auto}small{overflow-wrap:anywhere}</style>'
           '<h1>Local leaderboard preview</h1><p>Self-reported, provisional. Reference = 1000; higher is faster.</p>'
           '<p>Reference: '+e(board["reference_alias"])+'<br><small>Bundle SHA-256: '+e(board["reference_bundle_sha256"])
-          +'<br>Commit: '+e(board["commit"])+'<br>Lock: '+e(board["lock_sha256"])+'</small></p>')
+          +'<br>Reference commit: '+e(board["commit"])
+          +'<br>Series: '+e(board["series_id"] or "exact commit only")
+          +'<br>Series policy SHA-256: '+e(board["series_sha256"] or "not applicable")+'<br>Lock: '+e(board["lock_sha256"])+'</small></p>')
     cats=sorted({k for row in board["entries"] for k in row["category_indices"]})
-    head+='<div class="scroll"><table><tr><th>Core rank</th><th>Machine</th><th>CPU / RAM</th><th>Core index</th>'
+    head+='<div class="scroll"><table><tr><th>Core rank</th><th>Machine</th><th>Commit</th><th>CPU / RAM</th><th>Core index</th>'
     head+="".join("<th>"+e(LABELS.get(k,k))+"</th>" for k in cats)
     head+='<th>Auto index / rank</th><th>Auto workers</th><th>Conditions</th><th>Native pools unknown</th></tr>'
     for row in board["entries"]:
         m=row["machine"]
-        values=[row["core_rank"],row["alias"],m["cpu_model"]+" / "+f(m["ram_bytes"]/2**30)+" GiB",
+        values=[row["core_rank"],row["alias"],row["commit"][:12],m["cpu_model"]+" / "+f(m["ram_bytes"]/2**30)+" GiB",
                 f(row["core_index"])]+[f(row["category_indices"].get(k)) for k in cats]
         values += [f(row["auto_index"])+" / "+str(row["auto_rank"] or "—"),
                    row["auto"]["workers"] if row["auto"] else "—",
