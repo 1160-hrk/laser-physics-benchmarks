@@ -1,6 +1,6 @@
-"""Read-only loopback browser dashboard for the local ranking store.
+"""Loopback browser dashboard, read-only by default, with opt-in local import.
 
-This is intentionally not a network deployment, authentication or upload service.
+This is intentionally not a network deployment or authentication service.
 """
 from html import escape
 from http.server import BaseHTTPRequestHandler, HTTPServer
