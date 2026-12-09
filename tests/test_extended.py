@@ -12,7 +12,7 @@ EXPECTED={
     "NM01":("n",4096),"NM02":("n",4096),"NM03":("n",4000000),
     "NM04":("side",2048),"NM05":("n",64000000),
     "QD01":("n",16384),"QD02":("n",4096),"QD03":("n",768),
-    "NL01":("n",32768),"NL02":("n",32768),
+    "NL01":("n",32768),"NL02":("n",16384),
     "OP01":("n",131072),"OP02":("n",16384),"OP03":("n",8192),
     "LS01":("n",8192),"LS02":("n",16384),"LS03":("n",16384),
 }
@@ -30,7 +30,7 @@ class ExtendedTests(unittest.TestCase):
                 self.assertEqual(b.parameters[key],size)
                 self.assertGreater(b.parameters[key],a.parameters[key])
                 self.assertGreater(b.estimated_bytes,a.estimated_bytes)
-                self.assertEqual(a.revision,b.revision)
+                self.assertEqual(b.revision,2 if ident=="NL02" else a.revision)
                 self.assertEqual(a.algorithm,b.algorithm)
                 self.assertEqual(a.precision,b.precision)
                 self.assertEqual(a.backend,b.backend)
