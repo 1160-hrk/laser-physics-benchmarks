@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily LaserBench verified staging backup
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+RandomizedDelaySec=15min
+Unit=laserbench-staging-backup.service
+
+[Install]
+WantedBy=timers.target

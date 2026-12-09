@@ -1,0 +1,31 @@
+[Unit]
+Description=LaserBench loopback HTTPS staging (candidate)
+After=network.target
+StartLimitIntervalSec=300
+StartLimitBurst=3
+
+[Service]
+Type=exec
+User=laserbench
+Group=laserbench
+WorkingDirectory=/opt/laserbench
+EnvironmentFile=/etc/laserbench/staging.env
+UMask=0077
+ExecStartPre=/opt/laserbench/.venv/bin/python /opt/laserbench/scripts/check_staging.py
+ExecStart=/opt/laserbench/.venv/bin/gunicorn --config /opt/laserbench/deployment/gunicorn_staging.py laserbench.rank_wsgi:from_environment()
+Restart=on-failure
+RestartSec=10s
+TimeoutStartSec=90s
+TimeoutStopSec=30s
+KillMode=mixed
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/laserbench
+RestrictAddressFamilies=AF_UNIX AF_INET
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+[Install]
+WantedBy=multi-user.target

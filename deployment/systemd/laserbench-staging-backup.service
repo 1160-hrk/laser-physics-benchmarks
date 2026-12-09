@@ -1,0 +1,20 @@
+[Unit]
+Description=LaserBench verified private backup generation (staging candidate)
+
+[Service]
+Type=oneshot
+User=laserbench
+Group=laserbench
+WorkingDirectory=/opt/laserbench
+EnvironmentFile=/etc/laserbench/staging.env
+UMask=0077
+ExecStart=/opt/laserbench/.venv/bin/python /opt/laserbench/scripts/retain_ranking_backups.py create --directory /var/lib/laserbench/backups --keep-target 14
+TimeoutStartSec=300s
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/laserbench
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+AmbientCapabilities=
