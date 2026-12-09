@@ -96,6 +96,8 @@ def main(argv=None):
     lb.add_argument("--reference",type=Path,required=True)
     lb.add_argument("--reference-sha256",required=True)
     lb.add_argument("--reference-alias",required=True)
+    lb.add_argument("--series",type=Path,help="administrator-reviewed compatibility policy")
+    lb.add_argument("--series-sha256",help="pin the exact series policy bytes")
     lb.add_argument("--entry",nargs=2,action="append",default=[],metavar=("ALIAS","ZIP"))
     lb.add_argument("--format",choices=("html","json"),default="html")
     lb.add_argument("--output",type=Path,required=True)
@@ -113,7 +115,8 @@ def main(argv=None):
         import zlib
         from .leaderboard import build,write_preview
         try:
-            board=build(args.reference,args.reference_sha256,args.reference_alias,args.entry)
+            board=build(args.reference,args.reference_sha256,args.reference_alias,args.entry,
+                        series_path=args.series,series_sha256=args.series_sha256)
             write_preview(board,args.output,args.format)
             print(f"Provisional local leaderboard: {args.output} ({len(board['entries'])} included, {len(board['excluded'])} excluded)")
             return 0 if not board["excluded"] else 2
