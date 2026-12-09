@@ -67,4 +67,8 @@ Initial proposed decisions (2026-12-08). Subject to maintainer review.
 
 | D038 | Supplement recorded validation with an untimed quantum reference review | Explicit sine eigenvectors independent of the production DST implementation, density block construction, full Standard comparisons and Quick tolerance refinement. Preserve the numerical workload and existing gates; independent implementation is not independent experimental physics. No timings, release approval or new score. |
 
+| D039 | Separate local preview, official scoring and network deployment gates | The 16-case Standard supplemental reference checks and CI evidence do not authenticate target measurements. Reuse compatible private archives where justified; freeze a baseline only after explicit review. Optional long endurance and network deployment need not block a local preview. |
+
+| D040 | Retain verified backup generations without automatic deletion | Limit local generations and flag older candidates, preserve earlier snapshots on ordinary failure, require private off-host copies and explicit retention review. Systemd units are staging candidates, not installed or approved services. |
+
 Add new decisions with context, alternatives and consequences. Do not silently rewrite accepted historical decisions; supersede explicitly.
