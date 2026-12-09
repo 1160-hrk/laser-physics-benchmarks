@@ -64,7 +64,7 @@ See [leaderboard instructions](docs/leaderboard.md) for the provisional ranking 
 
 ## Release review
 
-See [release review](docs/release_review.md) for versioned result structures, catalog hashes and local recorded-data audits. These checks do not issue official scores or establish independently authenticated provenance.
+See [release review](docs/release_review.md) for versioned result structures, catalog hashes and local recorded-data audits, and the [release and laboratory adoption checklist](docs/release_checklist.md) for current evidence and outstanding gates. These checks do not issue official scores or establish independently authenticated provenance.
 
 ## Chemistry diagnostics
 

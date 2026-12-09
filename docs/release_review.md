@@ -28,3 +28,5 @@ See [scientific reference review](scientific_review.md) for the untimed Standard
 4. Only after explicit maintainer approval implement/enable an official scoring release against that frozen manifest. Never silently promote a preview result or CI measurement. Publish neither result data nor the repository without authorization.
 
 No frozen reference or official score is created by this change. A complete recorded-data audit is necessary for the proposed core policy, not sufficient for release. The actual scientific, provenance and authorization gates remain open.
+
+Use the [release and laboratory adoption checklist](release_checklist.md) for the separate preview, frozen-score and network-deployment gates. No scoring release is authorized by that checklist alone.

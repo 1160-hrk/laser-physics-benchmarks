@@ -1,6 +1,6 @@
 # Laser Physics Benchmarks — specification
 
-Status: initial design, not implemented or measured. Specification revision: 0.1.
+Status: development preview; implemented CPU workloads and preliminary real-machine calibration, no frozen official scoring release. Specification revision: 0.1.
 
 ## Purpose
 Compare actual scientific workloads on personal and laboratory computers; evaluate algorithm/backend optimizations; assess dedicated parameter-sweep nodes. The first comparison is a 14-core Apple M4 Pro MacBook Pro versus an older Windows desktop. Neither is assumed faster until measured.
@@ -9,7 +9,7 @@ Compare actual scientific workloads on personal and laboratory computers; evalua
 Initial target: native macOS arm64, native Windows x86-64, Linux x86-64 (including WSL2 as a separately labeled environment). Use Python 3.12 initially, isolated uv environments, committed dependency lock, double precision (float64/complex128). Record actual library/BLAS/FFT versions and architecture. Quantum chemistry is an optional extra; unsupported dependencies must yield a clear skip, never a zero score. GPU and C++ backends follow the CPU reference implementation. No required proprietary software.
 
 ## Workload catalog
-Stable IDs below are planned, not claims of implementation. Full definitions and physical checks precede release of each case.
+The catalog includes implemented CPU reference workloads (QD01–03, NL01–02, OP01–03, LS01–03, NM01–05), optional CH01–02 and PS01/PS02/EN01/EN02. QD04, QC01 and CH03 remain planned. See ROADMAP.md for calibration and validation status.
 
 | ID | Workload | Algorithm / workload characteristic |
 | --- | --- | --- |
@@ -39,7 +39,7 @@ Stable IDs below are planned, not claims of implementation. Full definitions and
 | EN01 | Endurance | repeat validated cold jobs, monitor sustained rate and failures |
 | EN02 | Persistent-worker endurance | fixed QD01/QD02 jobs, sustained rate and sampled resource observations |
 
-The initial release prioritizes QD01/QD03, NL01, OP03, LS02/LS03, CH01/CH02, QC01, NM01/NM02/NM04/NM05 and PS01. QD04 and QD02 are especially relevant to molecular physics. Advanced models are not blockers for the first desktop comparison.
+The current Standard core comprises exactly the 16 implemented non-chemistry CPU cases above. Optional chemistry, optimal control and the larger rovibrational ladder are not blockers for core scoring; chemistry remains separately reviewed.
 
 ## Profiles
 - smoke: tiny deterministic cases for tests; never a hardware score.
@@ -50,8 +50,8 @@ The initial release prioritizes QD01/QD03, NL01, OP03, LS02/LS03, CH01/CH02, QC0
 
 Exact sizes are calibrated on real machines, then frozen with each case revision. No machine-dependent resizing in scored cases. A run can have a time limit; timeout is a censored result, not an invented score. Profile names alone do not imply cross-version comparability.
 
-## CLI contract (planned)
-    uv sync
+## CLI examples
+    uv sync --locked
     uv run laserbench list
     uv run laserbench run --profile quick
     uv run laserbench run --profile standard --category quantum-dynamics
@@ -60,7 +60,7 @@ Exact sizes are calibrated on real machines, then frozen with each case revision
     uv run laserbench compare results/a.json results/b.json
     uv run laserbench report results/comparison.json --format html
 
-Use optional extras for chemistry/GPU. Provide documented PowerShell and POSIX shell setup without global dependency installation. No benchmark writes data outside its output/temp directories by default.
+Use the optional chemistry extra; GPU backends remain planned. Provide documented PowerShell and POSIX shell setup without global dependency installation. No benchmark writes data outside its output/temp directories by default.
 
 ## Architecture
 Python package `laserbench` under src/. Registry of independently testable case definitions. Each case provides immutable metadata, deterministic preparation, timed compute, validation, resource estimates, and metrics. Runner launches isolated workers with thread limits set before importing numerical libraries. Reporting reads saved JSON only; no rerun required. Results schema and case revisions versioned independently.
