@@ -5,7 +5,7 @@ Status labels: planned / in progress / implemented / verified. A stage is verifi
 | Stage | Scope | Completion criteria | Status |
 | --- | --- | --- | --- |
 | 0 | Specification and contribution protocol | Maintainer reviews design, benchmarking rules, validation and migration policy | verified |
-| 1 | Package, CLI, registry, isolated runner, JSON schema, environment metadata | install and smoke test on three OS families; schema and CLI tests | implemented (three-OS smoke CI passed; formal schema and lock pending) |
+| 1 | Package, CLI, registry, isolated runner, JSON schema, environment metadata | install and smoke test on three OS families; schema and CLI tests | implemented (three-OS smoke CI passed; formal schema and lock added in stage 10) |
 | 2 | Numerical kernels | validated dense/sparse/FFT cases; deterministic workload revisions | implemented (three-OS smoke CI passed; calibration pending) |
 | 3 | Quantum dynamics | TDSE, Lindblad, sparse Radau; independent reference tests | implemented (three-OS smoke CI passed; calibration pending) |
 | 4 | Optical propagation | NLSE soliton and later GNLSE; analytic and convergence checks | implemented (three-OS smoke CI passed; calibration pending) |
@@ -32,7 +32,11 @@ Stage 11 (in progress; offline preview merged after all eleven CI jobs passed; r
 
 ## Stage 12 — first-run experience
 
-Cross-platform first-run helper, clean-checkout preflight and offline report entry page merged after all eleven CI jobs passed. Disposable existing-result ranking rehearsal merged after all eleven CI jobs passed; private real-bundle execution pending. Linux Gunicorn TLS staging candidate merged after all twelve CI jobs passed, including real TLS with synthetic records; no lab deployment. TLS lifecycle extension merged (#38). Supplemental Standard numerical reference checks passed for all 16 core cases (#37, #39–42); unified evidence capture/aggregation proposed. Target-machine calibration, continuum/refinement limitations and formal release gates remain open. No benchmark contract changes. Production server selection, independent numerical review and release preparation remain separate gates.
+Cross-platform first-run helper, clean-checkout preflight and offline report entry page merged after all eleven CI jobs passed. Disposable existing-result ranking rehearsal merged after all eleven CI jobs passed; private real-bundle execution pending. Linux Gunicorn TLS staging candidate merged after all twelve CI jobs passed, including real TLS with synthetic records; no lab deployment. TLS lifecycle extension merged (#38). Supplemental Standard numerical reference checks passed for all 16 core cases (#37, #39–42); unified evidence capture/aggregation merged and verified (#43). Conservative Git compatibility screening (#44), local archive preflight (#45), Linux staging readiness (#47), retained backup generations and systemd templates (#48), and real TLS transport bounds (#49) merged after their CI checks passed. Actual systemd activation and browser staging (#46) remain unverified. Target-machine calibration, continuum/refinement limitations and formal release gates remain open. No benchmark contract changes. Production server selection, independent numerical review and release preparation remain separate gates.
+
+## Stage 13 — release and adoption review
+
+Use the [release and adoption checklist](docs/release_checklist.md). Separate local preview distribution, frozen official scoring and lab-network deployment; no gate is automatically approved by passing CI. Prioritize actual evidence and usability over adding further infrastructure.
 
 ## Organization adoption
 The personal public development repository is the current canonical source. Prefer transfer to the laboratory organization once ownership, access, licensing and maintenance are agreed. If the lab instead wants an independent downstream variant, document fork/upstream ownership and release synchronization. Avoid unsynchronized copies. Recheck connector permissions, CI policy, secrets, Pages, remote URLs and branch protections after transfer. Do not transfer, publish or change permissions without the owner explicitly requesting it.
