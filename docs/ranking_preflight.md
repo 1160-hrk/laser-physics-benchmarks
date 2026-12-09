@@ -1,0 +1,11 @@
+# Local preflight of existing Standard archives
+
+This read-only review connects the existing bounded ranking intake, optional legacy wrapper rehearsal and conservative Git compatibility screen. Use the original measurement archives from a trusted local disk, not an upload to GitHub. Compute their SHA-256 digests independently. Use a full trusted clone, a reviewed clean checkout of this helper and the locked environment.
+
+    uv run --locked --python 3.12 python scripts/preflight_ranking.py --reference M4-Pro REF_ZIP REF_SHA256 --entry Windows-i9 CANDIDATE_ZIP CANDIDATE_SHA256 --target FULL_TARGET_COMMIT --output results/ranking-preflight.json
+
+Repeat --entry ALIAS ZIP SHA256 for further candidates. Replace placeholders with actual local values. --allow-diagnostic-wrapper is opt-in and follows the existing rehearsal's exact member allowlist and hash-preserving conversion; the source archive is untouched. A derivative is for rehearsal only, not an approved reference.
+
+For each input the helper checks its pinned digest, current Standard ranking intake including all 16 core cases and the short PS02 contract, the reported historical commit's actual uv.lock SHA-256, ancestry and changed paths relative to the selected target. It distinguishes exact recorded commit/lock pairs from cross-commit pairs needing explicit approval, detects duplicate canonical bytes and reports unobserved native pools, power conditions and missing Auto capacity as warnings. A failure of the source screen does not necessarily invalidate the recorded measurements. The output is a local diagnostic; no raw times, CPU model, private paths, arbitrary guidance text, participant data or credentials are copied into it.
+
+Exit 0 means all inputs passed the narrow preflight including the exact recorded commit/lock match. Exit 2 means one or more inputs require investigation. Operational errors are nonzero. Neither result establishes actual execution, official eligibility, compatibility-series authorization or a frozen baseline. Review warnings, verify measurement conditions and inspect original evidence separately. Use the disposable rehearsal next for a suitable exact-commit pair. Cross-commit approval remains a separate administrator decision. Do not upload any private measurement data or deploy a service as part of this operation.

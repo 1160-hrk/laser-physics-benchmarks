@@ -1,5 +1,7 @@
 # Rehearse the ranking system with existing measurements
 
+Run the [local bundle preflight](ranking_preflight.md) before the rehearsal to check recorded Git/lock provenance and current intake without a server.
+
 Use the disposable rehearsal to exercise the actual ranking intake, authenticated loopback API, transactional ownership checks, history, deletion, SQLite backup and restore. It does not rerun workloads or deploy a service. Run from a reviewed checkout with the locked environment:
 
     uv run --locked --python 3.12 python scripts/rehearse_ranking.py --reference PATH_TO_REFERENCE_ZIP --reference-sha256 FULL_REFERENCE_SHA256 --candidate PATH_TO_CANDIDATE_ZIP --candidate-sha256 FULL_CANDIDATE_SHA256
