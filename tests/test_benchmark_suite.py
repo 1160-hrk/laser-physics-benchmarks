@@ -1,4 +1,3 @@
-import copy
 import hashlib
 import json
 from pathlib import Path
@@ -120,3 +119,19 @@ class SuiteTests(unittest.TestCase):
             self.assertEqual(main(["benchmark","--profile","quick","--chemistry"]),0)
             self.assertEqual(run.call_args.args[0],"quick")
             self.assertTrue(run.call_args.args[2])
+
+    def test_optional_chemistry_separate_from_core(self):
+        with tempfile.TemporaryDirectory() as d:
+            out=Path(d)/"quick"
+            def missing_chem(case,**kwargs):
+                row=serial(case,**kwargs)
+                if case.category=="quantum-chemistry":
+                    row.update(status="skipped",reason="optional_pyscf_not_installed")
+                return row
+            self.assertEqual(run_suite("quick",out,chemistry=True,
+                environment=environment,serial=missing_chem),1)
+            manifest=json.loads((out/"manifest.json").read_text())
+            self.assertEqual(manifest["steps"][0]["status"],"passed")
+            self.assertEqual(manifest["steps"][1]["status"],"issues")
+            self.assertEqual(len(json.loads((out/"core.json").read_text())["cases"]),16)
+            self.assertEqual(len(json.loads((out/"chemistry.json").read_text())["cases"]),2)
