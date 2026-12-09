@@ -13,7 +13,9 @@ def snapshot(pool,active_s,valid_jobs,phase):
     cpu=[]
     for worker in pool.workers:
         try:
-            proc=psutil.Process(worker.process.pid)
+            proc=worker.compute_process
+            if proc is None or not proc.is_running():
+                continue
             with proc.oneshot():
                 m=proc.memory_info()
                 t=proc.cpu_times()
@@ -36,7 +38,7 @@ def snapshot(pool,active_s,valid_jobs,phase):
     except (OSError,psutil.Error):
         memory=None
     return {"unix_s":time(),"active_s":float(active_s),"valid_jobs":int(valid_jobs),
-            "phase":phase,"expected_workers":count,"observed_workers":len(rss),
+            "phase":phase,"method":"psutil-compute-workers-batch-boundary-v2","expected_workers":count,"observed_workers":len(rss),
             "worker_rss_sum_bytes":sum(rss) if len(rss)==count else None,
             "worker_rss_max_bytes":max(rss) if len(rss)==count and rss else None,
             "worker_cpu_s_sum":sum(cpu) if len(cpu)==count else None,
@@ -63,9 +65,10 @@ def summarize_samples(db,key):
     exported=rows[::stride]
     if exported[-1]!=rows[-1]:
         exported.append(rows[-1])
+    methods={r.get("method","psutil-direct-workers-batch-boundary-v1") for r in rows}
     return {"sample_interval_target_s":SAMPLE_INTERVAL_S,"sample_count":n,
             "fully_observed_samples":sum(r["observed_workers"]==r["expected_workers"] for r in rows),
             "max_observed_worker_rss_sum_bytes":extreme("worker_rss_sum_bytes",max),
             "min_observed_system_available_bytes":extreme("system_available_bytes",min),
             "samples":exported,"temperature_c":None,"wall_power_w":None,
-            "method":"psutil-direct-workers-batch-boundary-v1"}
+            "method":next(iter(methods)) if len(methods)==1 else "mixed-monitor-methods"}
