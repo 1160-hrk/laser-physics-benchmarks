@@ -37,4 +37,6 @@ Initial proposed decisions (2026-12-08). Subject to maintainer review.
 
 | D023 | Version EN02 resource monitoring separately from throughput | Observe actual interpreter using private ready PID and verified ancestry, not the Windows venv launcher. Missing observations remain null; no exported PID. Preserve numerical identity and historical throughput; require a fresh journal for monitor v2. Short Windows recheck before optional eight-hour run. |
 
+| D024 | Revise only Extended NL02 to a 16384-point candidate | The 32768-point r1 failed existing gates on both machines. Local exploratory 16384-point/2000-step and 4000-step runs agree within 3.97e-8; unchanged thresholds and physical parameters. Do not claim a root-cause fix or full continuum convergence. Preserve Standard identities; require target-platform validation. |
+
 Add new decisions with context, alternatives and consequences. Do not silently rewrite accepted historical decisions; supersede explicitly.

@@ -141,7 +141,7 @@ def optical_cases():
     configs = {"smoke":(256,80,1.,512,120,0.5),
                "quick":(2048,400,4.,2048,400,1.),
                "standard":(8192,1200,8.,8192,1000,2.),
-               "extended":(32768,2400,8.,32768,2000,2.)}
+               "extended":(32768,2400,8.,16384,2000,2.)}
     for profile,(n,steps,distance,ng,sg,dg) in configs.items():
         p = {"n":n,"window":40.,"steps":steps,"distance":distance,
              "validation_tol":3e-4}
@@ -153,7 +153,7 @@ def optical_cases():
              "order":2.,"beta3":0.025,"raman_fraction":0.18,
              "tau1":0.12,"tau2":0.32,"shock":0.025,
              "validation_tol":3e-4,"edge_tol":1e-5}
-        result.append(Case("NL02",1,"nonlinear-optics",profile,
+        result.append(Case("NL02",2 if profile=="extended" else 1,"nonlinear-optics",profile,
                            "gnlse-rk4ip","complex128","scipy-pocketfft",
                            p,gnlse_prepare,gnlse_compute,gnlse_validate,
                            estimated_bytes=1024*ng))
