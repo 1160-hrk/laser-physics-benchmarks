@@ -1,6 +1,6 @@
 # Laboratory leaderboard (planned)
 
-Status: offline preview, compatibility series, persistent ranking store and local browser dashboard merged; opt-in local browser import merged; managed participant ownership implemented on a feature branch. Authenticated server and official release remain planned. The preview can be developed independently of the optional endurance run.
+Status: offline preview, compatibility series, persistent ranking store and local browser dashboard merged; opt-in local browser import merged; managed participant ownership merged; authenticated loopback API and explicit client implemented on a feature branch. Authenticated server and official release remain planned. The preview can be developed independently of the optional endurance run.
 
 ## Purpose
 Provide an enjoyable opt-in internal leaderboard on a lab-managed server. Members can run the same benchmark release on their own machines and voluntarily submit results. The leaderboard is not a measure of individual research ability.
@@ -89,6 +89,26 @@ For local integration testing only, the rank-member command prompts for the cred
     uv run --locked laserbench rank-member --db results/managed.sqlite3 remove FULL_SUBMISSION_BUNDLE_SHA256
 
 The submit command displays the stored projection and requires typing REGISTER before inserting; remove requires typing REMOVE. The ordinary rank-store add/remove and opt-in local browser import reject managed databases. Local rank-store board/history and read-only rank-web remain administrator-local views of the shared rankings. They are not authenticated routes. The database file and administrator commands must never be accessible to untrusted participants. This is a service-layer authorization contract, not a security boundary against users with filesystem or Python execution access. No HTTP authentication, remote access, TLS, participant accounts provisioned on a live server, or production deployment is provided here.
+
+## Authenticated API prototype and explicit client
+
+Start the API only on the administrator's computer with an initialized managed database:
+
+    uv run --locked laserbench rank-api --db results/managed.sqlite3
+
+The service binds exclusively to 127.0.0.1:8766 (choose a different port with --port). It requires the issued participant bearer credential for every implemented endpoint. Administrative account creation, rotation, revocation and alias assignment remain local administrator operations; there are no administrative HTTP endpoints.
+
+    uv run --locked laserbench rank-client --server http://127.0.0.1:8766 aliases
+    uv run --locked laserbench rank-client --server http://127.0.0.1:8766 submit results/standard/benchmark.zip --alias Lab-Desktop
+    uv run --locked laserbench rank-client --server http://127.0.0.1:8766 board
+    uv run --locked laserbench rank-client --server http://127.0.0.1:8766 history --alias Lab-Desktop
+    uv run --locked laserbench rank-client --server http://127.0.0.1:8766 remove FULL_SUBMISSION_BUNDLE_SHA256
+
+The client prompts for the credential without echo and does not store it. It validates the ZIP locally, displays the whitelisted projection and explicitly warns that the complete original ZIP (including optional files and environment metadata) is transmitted. Review the original archive and use only a trusted server. Typing SEND permits transfer for preview; typing REGISTER after viewing the server preview permits registration. Cancellation after SEND prevents registration but cannot undo the preceding transmission. The original local archive remains unchanged. A failed or interrupted confirmation may have committed before the response was lost; inspect history before retrying. Deletion requires typing REMOVE.
+
+The API accepts raw ZIP bodies up to 8 MiB, bounded JSON confirmation bodies, exact routes and bearer headers; it rejects browser-origin requests, alternate Host headers and chunked request bodies. Up to four pending previews may be retained in process memory for ten minutes, one per credential. Confirmation tickets are bound to the credential hash and consumed once. The store revalidates the exact bytes, reference and series policy, credential and alias ownership before the write transaction. Credential rotation or revocation prevents later confirmation with the previous token. Requests and secrets are not intentionally logged by the prototype. The client rejects plaintext HTTP except for literal IPv4 loopback, does not follow redirects and uses certificate-verifying HTTPS connections for a future compatible deployment.
+
+This is **not a network-deployable server**. Do not expose the standard-library HTTP listener through a reverse proxy, tunnel or port forwarding. TLS termination, production request handling, rate limiting, operational security, authenticated browser views and lab deployment verification remain outstanding. The client HTTPS transport does not imply server-side HTTPS support. Local database files must remain inaccessible to untrusted participants.
 
 ## Proposed architecture
 - Keep the benchmark runner offline-capable and independent of the server.
