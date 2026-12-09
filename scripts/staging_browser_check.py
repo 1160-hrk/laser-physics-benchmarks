@@ -87,7 +87,8 @@ def main():
             command=[str(Path(sys.executable).parent/"gunicorn"),"--config",
                      str(ROOT/"deployment/gunicorn_staging.py"),"laserbench.rank_wsgi:from_environment()"]
             home=root/"browser-home"
-            nss=home/".pki"/"nssdb"
+            # Chromium M146+ default NSS Shared DB location.
+            nss=home/".local"/"share"/"pki"/"nssdb"
             nss.mkdir(parents=True)
             run_quiet(["certutil","-N","--empty-password","-d","sql:"+str(nss)])
             browser_env={**os.environ,"HOME":str(home),"XDG_CONFIG_HOME":str(home/".config"),
