@@ -59,6 +59,7 @@ class PreflightTests(unittest.TestCase):
         candidate=self.bundle("Other",2.)
         result=check.preflight(self.repo,self.head,ref,[candidate])
         self.assertTrue(result["preflight_passed"])
+        self.assertTrue(result["exact_pair_rehearsal_ready"])
         self.assertFalse(result["approved"])
         self.assertFalse(result["official"])
         self.assertEqual(result["entries"][1]["core_cases"],16)
@@ -70,24 +71,35 @@ class PreflightTests(unittest.TestCase):
         self.assertFalse(result["preflight_passed"])
         self.assertTrue(result["entries"][1]["source_screen"]["screen_passed"])
         self.assertEqual(result["entries"][1]["pair_status"],"cross_commit_explicit_review_required")
+        self.assertFalse(result["exact_pair_rehearsal_ready"])
 
     def test_recorded_lock_mismatch_and_source_change(self):
         ref=self.bundle("Ref")
         bad=self.bundle("Bad",2.,lock="c"*64)
         result=check.preflight(self.repo,self.head,ref,[bad])
         self.assertIn("recorded_lock_differs_from_historical_git_lock",result["entries"][1]["issues"])
+        self.assertFalse(result["exact_pair_rehearsal_ready"])
         (self.repo/"runner.py").write_text("changed\n")
         self.commit("production")
         result=check.preflight(self.repo,self.git("rev-parse","HEAD"),ref,[self.bundle("Other",2.)])
         self.assertFalse(result["preflight_passed"])
         self.assertIn("runner.py",result["entries"][0]["source_screen"]["manual_review_paths"])
+        self.assertTrue(result["exact_pair_rehearsal_ready"])
+        # A changed target lock does not change the verified historical pair.
+        (self.repo/"uv.lock").write_bytes(b"new lock\\n")
+        self.commit("target dependency change")
+        result=check.preflight(self.repo,self.git("rev-parse","HEAD"),ref,[self.bundle("Other",2.)])
+        self.assertFalse(result["preflight_passed"])
+        self.assertTrue(result["exact_pair_rehearsal_ready"])
 
     def test_invalid_digest_and_duplicate(self):
         ref=self.bundle("Ref")
         result=check.preflight(self.repo,self.head,ref,[("Bad",ref[1],"0"*64)])
         self.assertFalse(result["entries"][1]["archive_valid"])
+        self.assertFalse(result["exact_pair_rehearsal_ready"])
         result=check.preflight(self.repo,self.head,ref,[("Other",ref[1],ref[2])])
         self.assertIn("duplicate_canonical_bundle",result["entries"][1]["issues"])
+        self.assertFalse(result["exact_pair_rehearsal_ready"])
         self.assertFalse(result["preflight_passed"])
 
     def test_wrapper_explicit_and_unchanged(self):
@@ -110,6 +122,7 @@ class PreflightTests(unittest.TestCase):
                                [self.bundle("Other",2.,commit="f"*40)])
         self.assertTrue(result["entries"][1]["archive_valid"])
         self.assertIn("source_history_unavailable_or_not_ancestor",result["entries"][1]["issues"])
+        self.assertFalse(result["exact_pair_rehearsal_ready"])
         self.assertFalse(result["preflight_passed"])
 
 
