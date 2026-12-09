@@ -51,4 +51,6 @@ Initial proposed decisions (2026-12-08). Subject to maintainer review.
 
 | D030 | Managed ranking ownership before enabling remote writes | Upgrade only empty local stores to a distinct schema version; provision opaque participant IDs and random revocable bearer credentials, store credential hashes only, and require administrator-assigned machine aliases. Authenticate and check ownership within mutation transactions; reject legacy local writes in managed mode. No filesystem access for untrusted participants and no live network service yet. |
 
+| D031 | Authenticate the API and separate transfer consent from registration consent | Keep the prototype loopback-only; require a bearer credential for all routes, bounded ZIP input, a short-lived credential-bound single-use preview, and transactional authorization rechecks. Client refuses plaintext non-loopback origins and redirects, prompts before transmitting the full archive and again before registration. No production listener or public deployment. |
+
 Add new decisions with context, alternatives and consequences. Do not silently rewrite accepted historical decisions; supersede explicitly.
