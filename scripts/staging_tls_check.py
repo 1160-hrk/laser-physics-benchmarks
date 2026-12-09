@@ -77,6 +77,58 @@ def rejected(operation, status, message):
         raise RuntimeError(message)
 
 
+
+def transport_bounds(port,context,host,credential):
+    """Bounded local negative checks; a fresh connection for each request."""
+    from http.client import HTTPConnection, RemoteDisconnected
+    from laserbench.leaderboard import MAX_ZIP
+    from laserbench.rank_wsgi import MAX_REQUESTS
+
+    # Plaintext is sent without any credential. Either a transport rejection
+    # or an explicit client error is acceptable, never successful service.
+    conn=HTTPConnection("127.0.0.1",port,timeout=3)
+    try:
+        conn.request("GET","/v1/board")
+        response=conn.getresponse()
+        require(400<=response.status<500,"plaintext request not rejected")
+    except (ConnectionResetError,BrokenPipeError,RemoteDisconnected):
+        pass
+    finally:
+        conn.close()
+
+    auth={"Authorization":"Bearer "+credential}
+    checks=[
+        ("oversized request target","GET","/v1/board?"+"a"*2100,None,auth,(400,414)),
+        ("oversized header","GET","/v1/board",None,{**auth,"X-Staging-Padding":"a"*4200},(400,431)),
+        ("unexpected GET body","GET","/v1/board",b"x",auth,(400,)),
+        ("invalid upload media type","POST","/v1/preview?alias=Other",b"x",
+            {**auth,"Content-Type":"text/plain"},(400,)),
+        ("oversized upload declaration","POST","/v1/preview?alias=Other",b"",
+            {**auth,"Content-Type":"application/zip","Content-Length":str(MAX_ZIP+1)},(400,413)),
+        ("invalid confirmation","POST","/v1/confirm",b"{}",
+            {**auth,"Content-Type":"application/json"},(400,)),
+    ]
+    for label,method,path,body,headers,expected in checks:
+        status,_,_=request(port,context,method,path,body,headers)
+        require(status in expected,label+" not rejected")
+        require(request(port,context,"GET","/v1/aliases",headers=auth)[0]==200,
+                "valid request failed after rejected "+label)
+
+    # Bounded requests to this disposable loopback instance only. Verify
+    # the actual HTTP response and that rejection also applies to a valid
+    # credential. Reset the test instance, not the policy, afterwards.
+    for _ in range(MAX_REQUESTS+1):
+        status,headers,_=request(port,context,"GET","/v1/board")
+        if status==429:
+            require(headers.get("Retry-After")=="60","missing rate limit retry hint")
+            break
+        require(status==401,"unexpected admission response")
+    else:
+        raise RuntimeError("rate limit not observed")
+    require(request(port,context,"GET","/v1/aliases",headers=auth)[0]==429,
+            "authenticated request bypassed rate limit")
+    print("TLS transport bounds passed: plaintext, request target, header, body, content type and admission.")
+
 def main():
     with TemporaryDirectory(prefix="laserbench-tls-") as d:
         root=Path(d)
@@ -174,6 +226,14 @@ def main():
                 fresh,_=browser_login(port,context,host,b["credential"])
                 require(request(port,context,"GET","/",headers={"Cookie":fresh})[0]==200,
                         "browser reauthentication failed")
+                transport_bounds(port,context,host,b["credential"])
+                require(store.board(db)["submission_count"]==1,
+                        "rejected requests modified committed data")
+
+            with running_server(command,env,root,port,context):
+                require(cb.aliases()=={"aliases":["Other"]},"service did not recover after restart")
+                require(cb.board()["submission_count"]==1,"committed state lost after admission test")
+
         print("TLS staging smoke passed: certificate, Host, authorization, replay, logout, "
               "session replacement, revocation and restart persistence. Synthetic data only.")
     return 0
