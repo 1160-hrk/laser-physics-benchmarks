@@ -46,12 +46,19 @@ def fmt(value,places=1):
     return "—" if value is None else f"{value:,.{places}f}"
 
 
-def page(title,body):
+def page(title,body,*,managed=False,csrf=None):
+    label="Managed preview" if managed else "Local preview"
+    footer="Authenticated ranking viewer." if managed else "Loopback dashboard."
+    logout=""
+    if managed and csrf is not None:
+        logout=("<form method='post' action='/logout' style='display:inline;margin-left:1rem'>"
+                "<input type='hidden' name='csrf' value='"+e(csrf)+"'>"
+                "<button type='submit'>Sign out</button></form>")
     return ("<!doctype html><html lang='en'><head><meta charset='utf-8'>"
             "<meta name='viewport' content='width=device-width, initial-scale=1'>"
             "<title>"+e(title)+" | LaserBench</title><style>"+STYLE+"</style></head><body>"
-            "<header><a href='/'>LaserBench</a> <small>Local preview · self-reported results</small></header>"
-            "<main>"+body+"</main><footer>Loopback dashboard. No automatic uploads. "
+            "<header><a href='/'>LaserBench</a> <small>"+label+" · self-reported results</small>"+logout+"</header>"
+            "<main>"+body+"</main><footer>"+footer+" No automatic uploads. "
             "Scores are provisional, not authenticated hardware measurements.</footer></body></html>")
 
 
@@ -67,7 +74,7 @@ def machine_link(alias):
     return "/machine?"+urlencode({"alias":alias})
 
 
-def dashboard(board,metric="core",allow_import=False):
+def dashboard(board,metric="core",allow_import=False,*,csrf=None):
     require(metric in METRICS,"unknown ranking metric")
     rows=sorted(board["entries"],key=lambda r:(metric_value(r,metric) is None,
                   -(metric_value(r,metric) or 0),r["alias"].casefold()))
@@ -93,10 +100,10 @@ def dashboard(board,metric="core",allow_import=False):
         body+="</td></tr>"
     body+="</tbody></table></div><details><summary>Provenance and limitations</summary><p>Reference bundle: <code>"+e(board["reference_bundle_sha256"])+"</code><br>Series: "+e(board["series_id"] or "exact commit only")+"<br>Policy digest: <code>"+e(board["series_sha256"] or "not applicable")+"</code></p><ul>"
     body+="".join("<li>"+e(x)+"</li>" for x in board["limitations"])+"</ul></details>"
-    return page("Rankings",body)
+    return page("Rankings",body,managed=csrf is not None,csrf=csrf)
 
 
-def detail(board,alias,history):
+def detail(board,alias,history,*,csrf=None):
     row=next((r for r in board["entries"] if r["alias"]==alias),None)
     if row is None:
         return None
@@ -113,15 +120,17 @@ def detail(board,alias,history):
     else:
         body+="<p>Unavailable: "+e(row["auto_unavailable_reason"] or "no compatible reference")+".</p>"
     body+="<h2>Measurement history</h2>"
-    if not history:
-        body+="<p>Fixed reference; no submitted measurement history.</p>"
+    if history is None:
+        body+="<p>Full history is available only to the assigned participant.</p>"
+    elif not history:
+        body+="<p>No submitted measurement history.</p>"
     else:
         body+="<div class='scroll'><table><thead><tr><th>Registered (UTC)</th><th>Commit</th><th class='num'>Core</th><th class='num'>Auto</th><th>Bundle digest</th></tr></thead><tbody>"
         for h in history:
             body+="<tr><td>"+e(h["imported_utc"])+("</td>" if h["bundle_sha256"]!=row["bundle_sha256"] else " · selected</td>")+"<td><code>"+e(h["commit"][:12])+"</code></td><td class='num'>"+e(fmt(h["core_index"]))+"</td><td class='num'>"+e(fmt(h["auto_index"]))+"</td><td><code>"+e(h["bundle_sha256"])+"</code></td></tr>"
         body+="</tbody></table></div>"
     body+="<p class='muted'>Native tuning recommendations and raw validation records remain in the original local benchmark reports.</p>"
-    return page(alias,body)
+    return page(alias,body,managed=csrf is not None,csrf=csrf)
 
 
 class LocalServer(HTTPServer):

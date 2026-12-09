@@ -1,6 +1,6 @@
 # Laboratory leaderboard (planned)
 
-Status: offline preview, compatibility series, persistent ranking store and local browser dashboard merged; opt-in local browser import merged; managed participant ownership merged; authenticated loopback API and explicit client merged; HTTPS-only WSGI deployment adapter implemented on a feature branch. Authenticated server and official release remain planned. The preview can be developed independently of the optional endurance run.
+Status: offline preview, compatibility series, persistent ranking store and local browser dashboard merged; opt-in local browser import merged; managed participant ownership merged; authenticated loopback API and explicit client merged; HTTPS-only WSGI deployment adapter merged; authenticated browser views implemented on a feature branch. Authenticated server and official release remain planned. The preview can be developed independently of the optional endurance run.
 
 ## Purpose
 Provide an enjoyable opt-in internal leaderboard on a lab-managed server. Members can run the same benchmark release on their own machines and voluntarily submit results. The leaderboard is not a measure of individual research ability.
@@ -114,10 +114,18 @@ This is **not a network-deployable server**. Do not expose the standard-library 
 
 The deployment candidate uses the existing authenticated API dispatch behind a WSGI application rather than forwarding the prototype HTTP listener. See [deployment contract](ranking_deployment.md) for the factory, exact Host and trusted HTTPS scheme requirements, process restrictions, application-level admission limits and outstanding staging checks. No production listener or new benchmark dependency is installed by the adapter.
 
+## Authenticated browser views
+
+The HTTPS WSGI application also exposes a read-only browser interface at the configured origin root. Participants sign in using their administrator-issued credential; the application exchanges it for an opaque session cookie with Secure, HttpOnly, SameSite=Strict and host-only scope. No participant credential is embedded in the resulting HTML or stored in the session. Session tokens are hashed in memory and expire after eight hours. Only one session per credential is retained, with a maximum of 200 sessions; a new sign-in replaces the previous session. Sign-out requires a same-origin POST and a session-specific form token. Revocation or rotation is checked against the database on subsequent authenticated requests. Restarting the service clears all sessions.
+
+Authenticated participants may browse the shared rankings and selected-run machine details. Full measurement history is visible only to the assigned participant. The browser does not support measurement registration or deletion; continue to use the authenticated rank-client for those operations. Browser cookies do not authenticate API requests. No anonymous rankings, third-party scripts, or automatic uploads are enabled. The existing local viewer remains separate.
+
+The HTTPS adapter still requires a real WSGI server, TLS configuration, restricted host access and staging verification before any network deployment. Browser tests exercise the WSGI contract, not an actual browser or TLS connection.
+
 ## Proposed architecture
 - Keep the benchmark runner offline-capable and independent of the server.
 - Add an explicit submit command taking a local result file, a participant-selected display alias, and a configured server URL. Show what will be sent before submission; never auto-upload.
-- A small self-hosted web application (WSGI adapter + SQLite, with authenticated browser views still planned) validates result schema, case compatibility and eligibility, stores submissions and displays rankings. Deployment should use a lab-approved host, authenticated lab access, HTTPS or trusted private-network transport, backups and restricted write permissions.
+- A small self-hosted web application (WSGI adapter + SQLite, with authenticated read-only browser views) validates result schema, case compatibility and eligibility, stores submissions and displays rankings. Deployment should use a lab-approved host, authenticated lab access, HTTPS or trusted private-network transport, backups and restricted write permissions.
 - No hard-coded lab hostnames, usernames, IP addresses, device serials, absolute paths, raw environment dumps or unpublished parameters. Retain only whitelisted benchmark metadata and display aliases. Server logs and retention need explicit policy; allow participants to remove submissions.
 - Treat uploads as untrusted data: strict JSON schema, size limits, finite numeric bounds, request authentication and rate limits. Never execute uploaded code or interpret uploads as commands. No arbitrary HTML from users.
 - A local benchmark result is self-reported and cannot prove hardware identity or honest timing. Show self-reported status; optional supervised runs can be separately labeled. Do not imply cryptographic verification of performance.
