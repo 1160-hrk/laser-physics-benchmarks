@@ -126,6 +126,10 @@ The HTTPS adapter still requires a real WSGI server, TLS configuration, restrict
 
 The trusted administrator can create consistent SQLite snapshots and restore them to new, unused paths with a pinned SHA-256. See [administrator backup and recovery](ranking_deployment.md#administrator-backup-and-recovery). Backups contain private account and ownership metadata and must not be distributed as ranking exports.
 
+## Integration rehearsal
+
+Use the [disposable ranking rehearsal](ranking_rehearsal.md) to check the full local submission, ranking, authorization and snapshot recovery workflow with two existing compatible measurement bundles, without rerunning numerical workloads.
+
 ## Proposed architecture
 - Keep the benchmark runner offline-capable and independent of the server.
 - Add an explicit submit command taking a local result file, a participant-selected display alias, and a configured server URL. Show what will be sent before submission; never auto-upload.

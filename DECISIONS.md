@@ -61,4 +61,6 @@ Initial proposed decisions (2026-12-08). Subject to maintainer review.
 
 | D035 | Use the existing locked uv environment and benchmark suite for first-run onboarding | One cross-platform command after Git/uv setup; verify clean checkout and recorded package provenance, preserve exit status and raw data, provide an offline report index. No automatic Git update, global installation, power-setting changes or result transfer. |
 
+| D036 | Rehearse ranking operations against existing measurements without repeating calculations | Use two digest-pinned compatible Standard inputs in a disposable managed database with ephemeral credentials and loopback HTTP. Optional explicitly allowed legacy diagnostic wrapper conversion retains original manifest/member bytes and both ZIP hashes. No real data in CI, production database changes, reference approval or network deployment. |
+
 Add new decisions with context, alternatives and consequences. Do not silently rewrite accepted historical decisions; supersede explicitly.
