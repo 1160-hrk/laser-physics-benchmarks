@@ -15,9 +15,22 @@ Replace FULL_LOWERCASE_SHA256 with the actual 64-character lowercase digest. Rep
 
 The provisional core index is the geometric mean over exactly 16 valid Standard core cases, normalized to a fixed reference of 1000. Categories have their own geometric means; chemistry, native-thread probes and endurance are excluded. The separate Auto index uses uncapped, uninterrupted QD02 Quick PS02 with 32 validated jobs and a valid one-worker baseline. It reflects whole-machine throughput, not equal-worker performance. An unavailable Auto value never becomes a zero and does not remove a valid core ranking. Equal numerical scores share a rank; statistical ties are not inferred.
 
-The intake checks bounded compressed/uncompressed sizes, allowed filenames, duplicate entries, SHA-256 digests, current case identities, fixed serial measurement policy, timing/check consistency, environment metadata, pinned core dependency versions, and matching reference commit and lock digest. It does not verify that a self-reported machine actually ran the code, that the lock was used, or that unrelated workloads were absent. Core records with unobserved native pools remain labeled. Optional files are parsed and hash-checked but their metrics are not used in rankings. Do not submit measurements from CI or uncontrolled loads as official references. The current prototype intentionally compares only exactly matching recorded benchmark commits; later releases need an explicit compatibility registry.
+The intake checks bounded compressed/uncompressed sizes, allowed filenames, duplicate entries, SHA-256 digests, current case identities, fixed serial measurement policy, timing/check consistency, environment metadata, pinned core dependency versions, and matching reference commit and lock digest. It does not verify that a self-reported machine actually ran the code, that the lock was used, or that unrelated workloads were absent. Core records with unobserved native pools remain labeled. Optional files are parsed and hash-checked but their metrics are not used in rankings. Do not submit measurements from CI or uncontrolled loads as official references. By default the preview requires exactly matching recorded benchmark commits. A local administrator-reviewed compatibility series can explicitly allow multiple commits, as described below.
 
 No remote server, persistent participant account, public submission, cryptographic authentication, history or official score is implemented in this stage. The ZIP reader has local-input safeguards but is not a complete security boundary for untrusted network requests.
+
+## Compatibility series
+
+For an unchanged measurement protocol across reporting-only changes, keep the same reference bundle and dependency lock. An administrator reviews the full source diff, including benchmark execution, imports, dependency resolution, numerical algorithms, validation, timing and environment collection, before approving an additional commit. Do not approve changed workload contracts merely because a case ID is unchanged. The current registry and recorded-data checks remain mandatory. An incompatible change requires a new series and reviewed reference. Review is manual; neither the policy nor a submitted hash establishes code authenticity.
+
+An administrator-owned local JSON policy has the following fields:
+
+    {"schema_version":1,"kind":"leaderboard-series","series_id":"standard-preview-v1",
+     "reference_bundle_sha256":"<64 lowercase hexadecimal characters>",
+     "lock_sha256":"<64 lowercase hexadecimal characters>",
+     "approved_commits":["<40 lowercase hexadecimal characters>"]}
+
+Keep the exact reference ZIP bytes, policy bytes and policy digest together. Do not accept a policy supplied by the submitting user. Compute its SHA-256 locally and add `--series results/series.json --series-sha256 FULL_LOWERCASE_SHA256` to the leaderboard command. Without these options, exact-commit matching is unchanged. The report records the series ID, policy hash, full approved commit set and each entry's actual commit. Updating the approved list changes the policy hash but does not rescale the existing reference. No official reference or series is automatically installed. The registry still represents only the current workload contract, not a historical multi-revision execution environment.
 
 ## Proposed architecture
 - Keep the benchmark runner offline-capable and independent of the server.
