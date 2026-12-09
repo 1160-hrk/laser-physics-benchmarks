@@ -23,6 +23,8 @@ No remote server, persistent participant account, public submission, cryptograph
 
 For an unchanged measurement protocol across reporting-only changes, keep the same reference bundle and dependency lock. An administrator reviews the full source diff, including benchmark execution, imports, dependency resolution, numerical algorithms, validation, timing and environment collection, before approving an additional commit. Do not approve changed workload contracts merely because a case ID is unchanged. The current registry and recorded-data checks remain mandatory. An incompatible change requires a new series and reviewed reference. Review is manual; neither the policy nor a submitted hash establishes code authenticity.
 
+Use the [conservative Git tree compatibility screen](compatibility_audit.md) as a preliminary change/provenance check. It never replaces the explicit review or approves a commit.
+
 An administrator-owned local JSON policy has the following fields:
 
     {"schema_version":1,"kind":"leaderboard-series","series_id":"standard-preview-v1",

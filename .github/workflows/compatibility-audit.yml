@@ -1,0 +1,41 @@
+name: Compatibility screen
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  historical-screen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify historical positive and negative controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          head=$(git rev-parse HEAD)
+          # Compare fixed known endpoints, not the current PR tree: legitimate
+          # future production changes should not fail a historical regression.
+          python scripts/audit_compatibility.py --base 353d8969f65ae772dce73cb30a782ad46e32f41c --head 92210a60d0b311f063ff61e87d721f9a4fec9162 --output "$RUNNER_TEMP/compatible-screen.json"
+          status=0
+          python scripts/audit_compatibility.py --base 35da9fd4f2dd096cb8f5fcd7df3e6cc9e8d18abf --head 92210a60d0b311f063ff61e87d721f9a4fec9162 --output "$RUNNER_TEMP/manual-screen.json" || status=$?
+          test "$status" -eq 2
+          status=0
+          python scripts/audit_compatibility.py --base 353d8969f65ae772dce73cb30a782ad46e32f41c --head "$head" --output "$RUNNER_TEMP/current-screen.json" || status=$?
+          test "$status" -eq 0 || test "$status" -eq 2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: compatibility-screen
+          path: |
+            ${{ runner.temp }}/compatible-screen.json
+            ${{ runner.temp }}/manual-screen.json
+            ${{ runner.temp }}/current-screen.json
+          if-no-files-found: error
+          retention-days: 30
