@@ -108,6 +108,21 @@ def main(argv=None):
     web.add_argument("--db",type=Path,default=RANK_DB)
     web.add_argument("--port",type=int,default=8765)
     web.add_argument("--allow-local-import",action="store_true",help="enable explicit local ZIP import; never expose to a network")
+    api=sub.add_parser("rank-api",help="serve authenticated loopback API prototype")
+    api.add_argument("--db",type=Path,default=RANK_DB)
+    api.add_argument("--port",type=int,default=8766)
+    client=sub.add_parser("rank-client",help="explicitly access managed ranking API")
+    client.add_argument("--server",required=True)
+    co=client.add_subparsers(dest="client_operation",required=True)
+    for name in ("aliases","board"):
+        co.add_parser(name)
+    ch=co.add_parser("history")
+    ch.add_argument("--alias",required=True)
+    cs=co.add_parser("submit")
+    cs.add_argument("input",type=Path)
+    cs.add_argument("--alias",required=True)
+    cr=co.add_parser("remove")
+    cr.add_argument("digest")
     admin=sub.add_parser("rank-admin",help="local administrator operations for a managed ranking database")
     admin.add_argument("--db",type=Path,default=RANK_DB)
     ops=admin.add_subparsers(dest="admin_operation",required=True)
@@ -157,6 +172,45 @@ def main(argv=None):
     q.add_argument("--format",choices=("html","csv","md"),default="html")
     q.add_argument("--output",type=Path)
     args = p.parse_args(argv)
+    if args.command=="rank-api":
+        import sqlite3
+        from .managed_api import serve
+        try:
+            return serve(args.db,args.port)
+        except (ValueError,OSError,KeyError,TypeError,sqlite3.Error):
+            p.error("cannot start managed loopback API; check database and port")
+    if args.command=="rank-client":
+        from getpass import getpass,GetPassWarning
+        import warnings
+        from http.client import HTTPException
+        from zipfile import BadZipFile
+        import zlib
+        from .managed_client import Client,submit_interactive
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("error",GetPassWarning)
+                credential=getpass("Participant credential: ")
+            client=Client(args.server,credential)
+            op=args.client_operation
+            if op=="aliases":
+                result=client.aliases()
+            elif op=="board":
+                result=client.board()
+            elif op=="history":
+                result=client.history(args.alias)
+            elif op=="remove":
+                if input("Type REMOVE to confirm deletion: ")!="REMOVE":
+                    return 1
+                result=client.remove(args.digest)
+            else:
+                result=submit_interactive(client,args.input,args.alias)
+                if result is None:
+                    return 1
+            print(json.dumps(result,indent=2,allow_nan=False))
+            return 0
+        except (ValueError,OSError,TypeError,KeyError,AttributeError,OverflowError,
+                HTTPException,BadZipFile,RuntimeError,RecursionError,EOFError,zlib.error,Warning):
+            p.error("managed API operation failed; check server, credential and input; verify history before retrying")
     if args.command in ("rank-admin","rank-member"):
         import sqlite3
         import zlib
