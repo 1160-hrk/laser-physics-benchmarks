@@ -35,4 +35,6 @@ Initial proposed decisions (2026-12-08). Subject to maintainer review.
 
 | D022 | Derive operational guidance separately from hardware ranking | Compare one and up to four requested native threads for three representative BLAS/LAPACK/FFT workloads; use smallest tested process count within 5% of maximum valid QD02 Quick throughput. Label unmeasured strategies and unknown effective concurrency, preserve raw observations, and do not extrapolate a global optimum. |
 
+| D023 | Version EN02 resource monitoring separately from throughput | Observe actual interpreter using private ready PID and verified ancestry, not the Windows venv launcher. Missing observations remain null; no exported PID. Preserve numerical identity and historical throughput; require a fresh journal for monitor v2. Short Windows recheck before optional eight-hour run. |
+
 Add new decisions with context, alternatives and consequences. Do not silently rewrite accepted historical decisions; supersede explicitly.
