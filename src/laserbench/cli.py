@@ -123,6 +123,15 @@ def main(argv=None):
     cs.add_argument("--alias",required=True)
     cr=co.add_parser("remove")
     cr.add_argument("digest")
+    backup=sub.add_parser("rank-backup",help="trusted local administrator snapshot and recovery")
+    bo=backup.add_subparsers(dest="backup_operation",required=True)
+    bs=bo.add_parser("create")
+    bs.add_argument("source",type=Path)
+    bs.add_argument("destination",type=Path)
+    br=bo.add_parser("restore")
+    br.add_argument("source",type=Path)
+    br.add_argument("destination",type=Path)
+    br.add_argument("--sha256",required=True)
     admin=sub.add_parser("rank-admin",help="local administrator operations for a managed ranking database")
     admin.add_argument("--db",type=Path,default=RANK_DB)
     ops=admin.add_subparsers(dest="admin_operation",required=True)
@@ -172,6 +181,19 @@ def main(argv=None):
     q.add_argument("--format",choices=("html","csv","md"),default="html")
     q.add_argument("--output",type=Path)
     args = p.parse_args(argv)
+    if args.command=="rank-backup":
+        import sqlite3
+        from . import rank_backup
+        try:
+            if args.backup_operation=="create":
+                result=rank_backup.backup(args.source,args.destination)
+            else:
+                result=rank_backup.restore(args.source,args.destination,args.sha256)
+            print(json.dumps(result,indent=2,allow_nan=False))
+            return 0
+        except (ValueError,OSError,KeyError,TypeError,AttributeError,OverflowError,
+                RecursionError,sqlite3.Error):
+            p.error("ranking snapshot operation failed; check trusted source, digest, current contract and unused destination")
     if args.command=="rank-api":
         import sqlite3
         from .managed_api import serve

@@ -30,6 +30,19 @@ The configured HTTPS origin also serves authenticated read-only rankings. Partic
 
 Configure the canonical host without an explicit default HTTPS port (443), as browsers omit that port from the serialized Origin. Non-default ports must appear in both Host and Origin. Verify cookie attributes, login/logout, private-history isolation, same-origin checks, rotation/revocation and restart behavior in real browsers during staging. Avoid logging Cookie, Set-Cookie and form data.
 
+## Administrator backup and recovery
+
+Use an existing private backup directory on a filesystem supporting hard links. For example, on the trusted server:
+
+    uv run --locked laserbench rank-backup create results/managed.sqlite3 private-backups/ranking-snapshot.sqlite3
+    uv run --locked laserbench rank-backup restore private-backups/ranking-snapshot.sqlite3 private-backups/recovery-test.sqlite3 --sha256 FULL_TRUSTED_SNAPSHOT_SHA256
+
+The create command uses SQLite's online backup API, including committed WAL data, rather than copying a live database file. It verifies SQLite integrity, foreign keys, current ranking contract, stored checksums and recorded score eligibility, participant record format and ownership coverage. It returns the SHA-256 and non-secret counts. Restore copies the trusted snapshot to a new path, verifies the pinned hash and repeats checks before publishing. Both operations create a private temporary file in the destination directory, flush the verified file, and publish with an exclusive hard link; neither overwrites an existing destination. Unsupported filesystems fail without an overwrite fallback. The 64 MiB size limit and backup progress deadline bound the intended workload; they are not guarantees against filesystem failure or power loss. The directory must have administrator-only access; on Windows configure ACLs explicitly. These commands are not intended to inspect arbitrary SQLite uploads.
+
+Store the digest in a separate trusted record and retain protected, preferably encrypted, off-host backups according to laboratory policy. Backups contain credential hashes, ownership, revoked account state and historical measurements. Do not commit them or send them to participants. A matching digest is not proof of authenticity if an attacker can also replace the trusted digest.
+
+Always rehearse restoration into a separate database and compare the resulting rankings and ownership. For actual recovery, stop the service, preserve the old database and sidecars, restore to a fresh path, review the restored state, and explicitly reconfigure the service to use that path. A snapshot can resurrect previously deleted measurements or previously valid credentials: reconcile deletions, rotate credentials or revoke accounts as necessary before allowing access. Restart invalidates process-local sessions and preview tickets. No automatic replacement, backup scheduling, encryption, off-host transfer or retention policy is provided.
+
 ## Status and remaining work
 
 The WSGI adapter shares the same API dispatch and transactional authorization logic as the loopback prototype, rather than duplicating the ranking rules. Unit/integration tests exercise WSGI environment handling, authentication, ownership, consent, request limits and admission using synthetic fixtures. They do not test raw network framing, a real TLS certificate, a deployed WSGI server, or live laboratory access. Production server selection, separately pinned deployment dependencies, proxy configuration and staging tests are outstanding. Authenticated browser views have application-level tests; real browser and TLS staging remain outstanding. The source code is public; databases, participant credentials and measured archives remain private.
