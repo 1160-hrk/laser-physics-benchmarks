@@ -27,6 +27,13 @@ def main(argv=None):
     sub = p.add_subparsers(dest="command", required=True)
     sub.add_parser("list")
     sub.add_parser("info")
+    b = sub.add_parser("benchmark",help="run the local benchmark suite (default: Standard)")
+    b.add_argument("--profile",choices=("quick","standard","extended"),default="standard")
+    b.add_argument("--chemistry",action="store_true",help="include optional PySCF cases")
+    b.add_argument("--output-dir",type=Path)
+    b.add_argument("--timeout",type=positive_int,default=1800)
+    b.add_argument("--ac",choices=("yes","no","unknown"),default="unknown")
+    b.add_argument("--power-mode",choices=("normal","performance","power-saving","unknown"),default="unknown")
     r = sub.add_parser("run")
     r.add_argument("--profile", default="smoke",
                    choices=("smoke", "quick", "standard", "extended"))
@@ -94,6 +101,14 @@ def main(argv=None):
     q.add_argument("--format",choices=("html","csv","md"),default="html")
     q.add_argument("--output",type=Path)
     args = p.parse_args(argv)
+    if args.command=="benchmark":
+        from .benchmark_suite import run_suite
+        output=args.output_dir or Path("results")/(
+            args.profile+"-"+datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S-%fZ"))
+        try:
+            return run_suite(args.profile,output,args.chemistry,args.ac,args.power_mode,args.timeout)
+        except (ValueError,OSError) as exc:
+            p.error(str(exc))
     if args.command=="collection":
         import sqlite3
         from .collection import add,list_records,compare_records,export_record
