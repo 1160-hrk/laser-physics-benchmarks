@@ -64,7 +64,7 @@ class Application:
             cookie=None
         headers=[("Content-Type","text/html; charset=utf-8"),("Content-Length",str(len(data))),
                  ("Cache-Control","no-store"),("X-Content-Type-Options","nosniff"),
-                 ("Referrer-Policy","no-referrer"),("X-Frame-Options","DENY"),
+                 ("Referrer-Policy","same-origin"),("X-Frame-Options","DENY"),
                  ("Content-Security-Policy","default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")]
         if cookie is not None:
             headers.append(("Set-Cookie",cookie))
