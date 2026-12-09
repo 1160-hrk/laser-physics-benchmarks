@@ -18,7 +18,7 @@ The recorded environment checks require a clean reported commit, Python 3.12, pi
 
 ## Supplemental scientific checks
 
-See [scientific reference review](scientific_review.md) for the untimed quantum-dynamics reference comparison at Standard size and diagnostic Quick tolerance refinement. These checks supplement, rather than replace, recorded-data audits and release approval.
+See [scientific reference review](scientific_review.md) for the untimed Standard reference comparisons covering all 16 core cases, Quick quantum diagnostics and unified CI evidence. A successful aggregate is a supplemental numerical gate only; it cannot satisfy calibration, provenance, frozen-reference or maintainer authorization requirements. These checks supplement, rather than replace, recorded-data audits and release approval.
 
 ## Release gates and baseline procedure
 
