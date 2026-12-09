@@ -101,6 +101,26 @@ def main(argv=None):
     lb.add_argument("--entry",nargs=2,action="append",default=[],metavar=("ALIAS","ZIP"))
     lb.add_argument("--format",choices=("html","json"),default="html")
     lb.add_argument("--output",type=Path,required=True)
+    rs=sub.add_parser("rank-store",help="manage a local persistent ranking series")
+    from .ranking_store import DEFAULT_DB as RANK_DB
+    rs.add_argument("--db",type=Path,default=RANK_DB)
+    operations=rs.add_subparsers(dest="rank_operation",required=True)
+    init=operations.add_parser("init")
+    init.add_argument("--reference",type=Path,required=True)
+    init.add_argument("--reference-sha256",required=True)
+    init.add_argument("--reference-alias",required=True)
+    init.add_argument("--series",type=Path)
+    init.add_argument("--series-sha256")
+    add_rank=operations.add_parser("add")
+    add_rank.add_argument("input",type=Path)
+    add_rank.add_argument("--alias",required=True)
+    hist=operations.add_parser("history")
+    hist.add_argument("--alias")
+    show=operations.add_parser("board")
+    show.add_argument("--format",choices=("html","json"),default="html")
+    show.add_argument("--output",type=Path,required=True)
+    remove_rank=operations.add_parser("remove")
+    remove_rank.add_argument("digest")
     c = sub.add_parser("compare")
     c.add_argument("reference",type=Path)
     c.add_argument("candidate",type=Path)
@@ -110,6 +130,32 @@ def main(argv=None):
     q.add_argument("--format",choices=("html","csv","md"),default="html")
     q.add_argument("--output",type=Path)
     args = p.parse_args(argv)
+    if args.command=="rank-store":
+        import sqlite3
+        import zlib
+        from zipfile import BadZipFile
+        from . import ranking_store as store
+        from .leaderboard import write_preview
+        try:
+            op=args.rank_operation
+            if op=="init":
+                result=store.initialize(args.db,args.reference,args.reference_sha256,
+                    args.reference_alias,series_path=args.series,series_sha256=args.series_sha256)
+            elif op=="add":
+                result=store.add(args.db,args.input,args.alias)
+            elif op=="history":
+                result=store.history(args.db,args.alias)
+            elif op=="remove":
+                result=store.remove(args.db,args.digest)
+            else:
+                write_preview(store.board(args.db),args.output,args.format)
+                print(f"Local ranking: {args.output}")
+                return 0
+            print(json.dumps(result,indent=2,allow_nan=False))
+            return 0
+        except (ValueError,OSError,TypeError,KeyError,AttributeError,OverflowError,sqlite3.Error,
+                BadZipFile,RuntimeError,RecursionError,EOFError,zlib.error) as exc:
+            p.error(str(exc))
     if args.command=="leaderboard":
         from zipfile import BadZipFile
         import zlib
