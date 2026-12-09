@@ -107,6 +107,7 @@ def main(argv=None):
     web=sub.add_parser("rank-web",help="serve a read-only loopback ranking dashboard")
     web.add_argument("--db",type=Path,default=RANK_DB)
     web.add_argument("--port",type=int,default=8765)
+    web.add_argument("--allow-local-import",action="store_true",help="enable explicit local ZIP import; never expose to a network")
     operations=rs.add_subparsers(dest="rank_operation",required=True)
     init=operations.add_parser("init")
     init.add_argument("--reference",type=Path,required=True)
@@ -137,7 +138,7 @@ def main(argv=None):
         import sqlite3
         from .local_web import serve
         try:
-            return serve(args.db,args.port)
+            return serve(args.db,args.port,allow_import=args.allow_local_import)
         except (ValueError,OSError,KeyError,TypeError,sqlite3.Error) as exc:
             p.error(str(exc))
     if args.command=="rank-store":
