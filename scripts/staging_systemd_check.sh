@@ -13,8 +13,10 @@ for path in "$app" "$state" "$config" "/etc/systemd/system/$unit.service" \
     "/etc/systemd/system/$unit-backup.timer.d"; do
     [[ ! -e "$path" && ! -L "$path" ]]
 done
-! getent passwd laserbench
-! getent group laserbench
+if getent passwd laserbench || getent group laserbench; then
+    echo "Staging identity already exists; refusing fixture setup" >&2
+    exit 1
+fi
 python="$(command -v python)"
 sudo install -d -m 0755 -o "$(id -u)" -g "$(id -g)" "$app"
 git archive HEAD | tar -x -C "$app"
@@ -102,7 +104,10 @@ assert ranking_store.board(target) == ranking_store.board(root / "ranking.sqlite
 PY
 echo "Timer-triggered backup and separate verified restoration passed."
 sudo systemctl stop "$unit.service"
-! sudo systemctl is-active --quiet "$unit.service"
+if sudo systemctl is-active --quiet "$unit.service"; then
+    echo "Service remained active after stop" >&2
+    exit 1
+fi
 sudo chmod 0644 "$state/key.pem"
 if sudo systemctl start "$unit.service"; then
     echo "Unsafe key permissions unexpectedly accepted" >&2
