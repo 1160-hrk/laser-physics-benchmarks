@@ -50,6 +50,16 @@ Each alias retains its accepted measurement history. The default board selects t
 
 The next step is an authenticated service with explicit participant ownership, safe request limits, upload preview/consent and tested deployment controls. Do not expose this CLI or database directly to the network.
 
+## Local browser dashboard
+
+After initializing the ranking store and explicitly importing local benchmark bundles, run:
+
+    uv run --locked laserbench rank-web
+
+Open http://127.0.0.1:8765/ on the same computer. Use --db PATH or --port NUMBER to select a local database or port. Stop the viewer with Ctrl+C. It provides category and overall sorting, Auto throughput sorting with missing values kept unranked, a per-machine view of all 16 case medians, hardware metadata and registered history. All displayed scores refer to the selected best-core run; raw validation and tuning guidance stay in the original benchmark reports.
+
+This standard-library HTTP viewer is read-only and binds exclusively to IPv4 loopback. It rejects other Host headers and cross-site browser requests, uses escaped HTML and restrictive content headers, suppresses request logs, and has no POST mutation or upload endpoint. It is not a production server, and it is not an authentication boundary against other users or processes on the same computer. Do not expose it through a reverse proxy, tunnel or port forwarding. A lab-network deployment needs separate authenticated submission, ownership, transport, operational controls and security review.
+
 ## Proposed architecture
 - Keep the benchmark runner offline-capable and independent of the server.
 - Add an explicit submit command taking a local result file, a participant-selected display alias, and a configured server URL. Show what will be sent before submission; never auto-upload.
