@@ -1,0 +1,9 @@
+# Real Chromium browser staging
+
+The separate Linux CI workflow exercises the actual managed HTTPS UI in headless Chromium through Playwright 1.65.3 (Apache-2.0; [package release](https://pypi.org/project/playwright/1.65.3/)). The automation package is version-pinned separately from the benchmark lock; transitive test dependencies and OS/browser installation are not a complete hash-locked supply chain. The browser installation is test-only and is not part of the benchmark or production server. No participant data or live database is used.
+
+The browser uses a temporary HOME and NSS database. First verify the disposable self-signed certificate is rejected, then import only that peer with NSS trust flag P,, as described in [Chromium Linux certificate management](https://chromium.googlesource.com/chromium/src.git/+/master/docs/linux/cert_management.md). Do not disable certificate verification or modify the actual user's trust store. Playwright's isolated headless browser runs with its default sandbox configuration; this is a disposable synthetic CI fixture, not a recommended production browsing configuration.
+
+The script creates two participants, submits synthetic bundles via the real authenticated HTTPS API, then tests actual HTML navigation and forms, failed sign-in, browser-enforced cookie attributes and HttpOnly access, core and Auto ranking views, owner-only history, cookie rejection on API routes, a foreign-origin form submission, logout, credential rotation/revocation and server restart with committed history retained. No trace, screenshot or credential-bearing browser failure log is exported. On failure only a fixed stage label is printed. The HTTP-level TLS lifecycle test remains separate.
+
+This is a Chromium-only check, not Safari/Firefox compatibility, a complete raw HTTP framing audit, an accessibility audit, or a production deployment approval. No measurement workload or scoring changes.
