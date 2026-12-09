@@ -50,3 +50,5 @@ See [Linux TLS staging](staging_tls.md) for the separately installed Gunicorn ca
 ## Status and remaining work
 
 The WSGI adapter shares the same API dispatch and transactional authorization logic as the loopback prototype, rather than duplicating the ranking rules. Unit/integration tests exercise WSGI environment handling, authentication, ownership, consent, request limits and admission using synthetic fixtures. They do not test raw network framing, a real TLS certificate, a deployed WSGI server, or live laboratory access. The Linux Gunicorn candidate is pinned by version and published wheel SHA-256, separately from uv.lock. The initial loopback TLS smoke test passed; extended lifecycle checks are proposed. Production ingress configuration and real browser testing remain outstanding. The source code is public; databases, participant credentials and measured archives remain private.
+
+The supplemental [TLS transport bounds](staging_tls.md) checks are a limited loopback rehearsal, not a complete ingress security audit.
