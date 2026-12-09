@@ -1,6 +1,6 @@
 # Laboratory leaderboard (planned)
 
-Status: offline preview and compatibility series merged; local persistent ranking store implemented on a feature branch. Authenticated server and official release remain planned. The preview can be developed independently of the optional endurance run.
+Status: offline preview, compatibility series, persistent ranking store and local browser dashboard merged; opt-in local browser import implemented on a feature branch. Authenticated server and official release remain planned. The preview can be developed independently of the optional endurance run.
 
 ## Purpose
 Provide an enjoyable opt-in internal leaderboard on a lab-managed server. Members can run the same benchmark release on their own machines and voluntarily submit results. The leaderboard is not a measure of individual research ability.
@@ -58,7 +58,15 @@ After initializing the ranking store and explicitly importing local benchmark bu
 
 Open http://127.0.0.1:8765/ on the same computer. Use --db PATH or --port NUMBER to select a local database or port. Stop the viewer with Ctrl+C. It provides category and overall sorting, Auto throughput sorting with missing values kept unranked, a per-machine view of all 16 case medians, hardware metadata and registered history. All displayed scores refer to the selected best-core run; raw validation and tuning guidance stay in the original benchmark reports.
 
-This standard-library HTTP viewer is read-only and binds exclusively to IPv4 loopback. It rejects other Host headers and cross-site browser requests, uses escaped HTML and restrictive content headers, suppresses request logs, and has no POST mutation or upload endpoint. It is not a production server, and it is not an authentication boundary against other users or processes on the same computer. Do not expose it through a reverse proxy, tunnel or port forwarding. A lab-network deployment needs separate authenticated submission, ownership, transport, operational controls and security review.
+This standard-library HTTP viewer is read-only by default and binds exclusively to IPv4 loopback. It rejects other Host headers and cross-site browser requests, uses escaped HTML and restrictive content headers, and suppresses request logs. POST routes are disabled unless local import is explicitly enabled. It is not a production server, and it is not an authentication boundary against other users or processes on the same computer. Do not expose it through a reverse proxy, tunnel or port forwarding. A lab-network deployment needs separate authenticated submission, ownership, transport, operational controls and security review.
+
+## Opt-in local browser import
+
+    uv run --locked laserbench rank-web --allow-local-import
+
+On the same computer, open http://127.0.0.1:8765/ and select Import a benchmark ZIP. Choose the original Standard benchmark.zip and a nonpersonal machine alias. The preview validates archive contents, compatibility, existing aliases, duplicates and capacity without writing to the ranking database. It displays the exact whitelisted stored projection and provisional core/Auto indices; explicitly check the consent box and confirm to register. The server revalidates the same archive bytes and repeats eligibility checks inside the insertion transaction. No supplied filename is used as a path; no arbitrary files are extracted. The archive is held temporarily in memory, not saved by the server. Only one preview can be pending; it expires after ten minutes, is replaced by a subsequent valid preview request, and the confirmation ticket is single-use. Keep the original archive locally for re-audit.
+
+The opt-in mode accepts only loopback, same-origin POST requests with an unpredictable form token, bounded body and recognized form fields. It is still an administrator-local prototype; a token is not a participant login or proof of authorization. Anyone able to use the local browser service can import under an available machine alias. Do not use a reverse proxy, port forwarding or tunnel, and do not expose this service to a lab network. Authenticated user ownership, production request handling and retention policies remain separate release gates. Stop the server with Ctrl+C after importing.
 
 ## Proposed architecture
 - Keep the benchmark runner offline-capable and independent of the server.

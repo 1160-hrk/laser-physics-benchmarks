@@ -47,4 +47,6 @@ Initial proposed decisions (2026-12-08). Subject to maintainer review.
 
 | D028 | Read-only loopback browser dashboard before network deployment | Reuse the validated local ranking store and separate upload/authentication from display. Bind only to 127.0.0.1, restrict Host, escape HTML, suppress request logs, and expose no writes. The standard-library viewer is not a production network service. |
 
+| D029 | Explicit local ZIP preview and consent before registration | Keep the dashboard read-only by default. Opt-in import uses bounded memory-only ZIP input, same-origin POST, a form token, a single-use expiring preview ticket, the full stored projection and transactional revalidation. No network deployment, participant identity or authorization is implied. |
+
 Add new decisions with context, alternatives and consequences. Do not silently rewrite accepted historical decisions; supersede explicitly.

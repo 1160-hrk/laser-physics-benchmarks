@@ -11,7 +11,7 @@ from pathlib import Path
 import sqlite3
 
 from .comparison import identity, require
-from .leaderboard import (HASH, assemble, checked_alias, inspect_bundle,
+from .leaderboard import (HASH, assemble, checked_alias, inspect_bundle, inspect_bundle_bytes,
                           read_series, score)
 from .registry import cases, get_case
 
@@ -132,29 +132,61 @@ def decode(row):
     return ident,imported,item
 
 
+def check_add(db,cfg,item):
+    """Identical eligibility checks for preview and transactional insertion."""
+    ref=cfg["reference"]
+    alias=item["alias"]
+    require(alias.casefold()!=ref["alias"].casefold(),"reference alias is reserved")
+    require(item["bundle_sha256"]!=ref["bundle_sha256"],"reference bundle is already registered")
+    result=score(ref,item,approved(cfg))
+    old=db.execute("SELECT id,bundle_sha256,alias,imported_utc,data,checksum FROM submissions WHERE bundle_sha256=?",
+                   (item["bundle_sha256"],)).fetchone()
+    if old is not None:
+        _,_,existing=decode(old)
+        require(existing["alias"]==alias,"bundle already registered under another alias")
+        return result,True
+    previous=db.execute("SELECT id,bundle_sha256,alias,imported_utc,data,checksum FROM submissions WHERE alias=? LIMIT 1",
+                        (alias,)).fetchone()
+    if previous is not None:
+        _,_,existing=decode(previous)
+        require(existing["alias"]==alias and existing["machine"]==item["machine"],
+                "alias already assigned to a different spelling or machine configuration")
+    require(db.execute("SELECT count(*) FROM submissions").fetchone()[0]<MAX_RECORDS,
+            "ranking database capacity reached")
+    return result,False
+
+
+def preview_bytes(path,raw,alias):
+    item=inspect_bundle_bytes(raw,alias)
+    with database(path) as db:
+        cfg=configuration(db)
+        result,duplicate=check_add(db,cfg,item)
+        return {"projection":item,"duplicate":duplicate,
+                "core_index":result["core_index"],"auto_index":result["auto_index"],
+                "reference_bundle_sha256":cfg["reference"]["bundle_sha256"],
+                "series_sha256":cfg["series_sha256"]}
+
+
+def add_bytes(path,raw,alias,expected_digest,expected_reference,expected_series):
+    item=inspect_bundle_bytes(raw,alias)
+    require(item["bundle_sha256"]==expected_digest,"preview bundle changed")
+    return _add(path,item,expected=(expected_reference,expected_series))
+
+
 def add(path,bundle_path,alias):
-    item=inspect_bundle(bundle_path,alias)
+    return _add(path,inspect_bundle(bundle_path,alias))
+
+
+def _add(path,item,expected=None):
+    alias=item["alias"]
     with database(path,write=True) as db:
         cfg=configuration(db)
-        ref=cfg["reference"]
-        require(alias.casefold()!=ref["alias"].casefold(),"reference alias is reserved")
-        require(item["bundle_sha256"]!=ref["bundle_sha256"],"reference bundle is already registered")
-        result=score(ref,item,approved(cfg))
-        old=db.execute("SELECT id,bundle_sha256,alias,imported_utc,data,checksum FROM submissions WHERE bundle_sha256=?",
-                       (item["bundle_sha256"],)).fetchone()
-        if old is not None:
-            _,_,existing=decode(old)
-            require(existing["alias"]==alias,"bundle already registered under another alias")
+        if expected is not None:
+            require(expected==(cfg["reference"]["bundle_sha256"],cfg["series_sha256"]),
+                    "ranking configuration changed since preview")
+        result,duplicate=check_add(db,cfg,item)
+        if duplicate:
             return {"added":False,"alias":alias,"bundle_sha256":item["bundle_sha256"]}
-        # Prevent accidentally combining two different machine configurations under one alias.
-        previous=db.execute("SELECT id,bundle_sha256,alias,imported_utc,data,checksum FROM submissions WHERE alias=? LIMIT 1",
-                            (alias,)).fetchone()
-        if previous is not None:
-            _,_,existing=decode(previous)
-            require(existing["alias"]==alias and existing["machine"]==item["machine"],
-                    "alias already assigned to a different spelling or machine configuration")
-        require(db.execute("SELECT count(*) FROM submissions").fetchone()[0]<MAX_RECORDS,
-                "ranking database capacity reached")
         data=canonical(item)
         db.execute("INSERT INTO submissions(bundle_sha256,alias,imported_utc,data,checksum) VALUES(?,?,?,?,?)",
                    (item["bundle_sha256"],alias,datetime.now(timezone.utc).isoformat(),data,digest(data)))
