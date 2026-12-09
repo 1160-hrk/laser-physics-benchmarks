@@ -65,4 +65,6 @@ Initial proposed decisions (2026-12-08). Subject to maintainer review.
 
 | D037 | Test real TLS with a separately installed Gunicorn runtime before lab access | Pin the direct server dependency separately from benchmark uv.lock; loopback-only single-worker TLS configuration and disposable synthetic HTTPS CI. No network deployment, full server dependency hash lock or production hardening approval. |
 
+| D038 | Supplement recorded validation with an untimed quantum reference review | Explicit sine eigenvectors independent of the production DST implementation, density block construction, full Standard comparisons and Quick tolerance refinement. Preserve the numerical workload and existing gates; independent implementation is not independent experimental physics. No timings, release approval or new score. |
+
 Add new decisions with context, alternatives and consequences. Do not silently rewrite accepted historical decisions; supersede explicitly.
