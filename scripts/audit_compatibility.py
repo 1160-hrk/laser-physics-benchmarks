@@ -40,6 +40,7 @@ scripts/audit_compatibility.py
 scripts/preflight_ranking.py
 tests/test_ranking_preflight.py
 docs/ranking_preflight.md
+docs/ranking_rehearsal.md
 tests/test_quantum_review.py
 tests/test_optical_review.py
 tests/test_parametric_review.py
