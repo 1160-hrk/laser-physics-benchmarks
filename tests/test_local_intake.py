@@ -92,14 +92,14 @@ class LocalImportTests(unittest.TestCase):
             _,ticket=intake.preview(fields)
             with patch("laserbench.local_intake.monotonic",return_value=1e20):
                 with self.assertRaises(ValueError):
-                    intake.commit({"csrf":intake.csrf,"ticket":ticket})
+                    intake.commit({"csrf":intake.csrf,"ticket":ticket,"consent":"yes"})
             _,old=intake.preview(fields)
             _,new=intake.preview({**fields,"bundle":q.read_bytes()})
             with self.assertRaises(ValueError):
-                intake.commit({"csrf":intake.csrf,"ticket":old})
+                intake.commit({"csrf":intake.csrf,"ticket":old,"consent":"yes"})
             store.add(db,q,"Another")
             with self.assertRaises(ValueError):
-                intake.commit({"csrf":intake.csrf,"ticket":new})
+                intake.commit({"csrf":intake.csrf,"ticket":new,"consent":"yes"})
             self.assertEqual(store.board(db)["submission_count"],1)
 
     def test_multipart_rejects_malformed_and_duplicate_fields(self):
