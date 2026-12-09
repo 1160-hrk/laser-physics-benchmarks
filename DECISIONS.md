@@ -63,4 +63,6 @@ Initial proposed decisions (2026-12-08). Subject to maintainer review.
 
 | D036 | Rehearse ranking operations against existing measurements without repeating calculations | Use two digest-pinned compatible Standard inputs in a disposable managed database with ephemeral credentials and loopback HTTP. Optional explicitly allowed legacy diagnostic wrapper conversion retains original manifest/member bytes and both ZIP hashes. No real data in CI, production database changes, reference approval or network deployment. |
 
+| D037 | Test real TLS with a separately installed Gunicorn runtime before lab access | Pin the direct server dependency separately from benchmark uv.lock; loopback-only single-worker TLS configuration and disposable synthetic HTTPS CI. No network deployment, full server dependency hash lock or production hardening approval. |
+
 Add new decisions with context, alternatives and consequences. Do not silently rewrite accepted historical decisions; supersede explicitly.
