@@ -9,7 +9,7 @@ from pathlib import Path
 from laserbench.registry import get_case
 from laserbench.parallel import run_parallel,open_journal
 from laserbench.warm_pool import WarmPool
-from laserbench.endurance_monitor import record_sample,summarize_samples,MAX_EXPORT_SAMPLES
+from laserbench.endurance_monitor import snapshot,record_sample,summarize_samples,MAX_EXPORT_SAMPLES
 from laserbench.comparison import compare
 
 
@@ -42,6 +42,8 @@ class WarmEnduranceTests(unittest.TestCase):
             self.assertEqual(monitor["samples"][-1]["phase"],"end")
             self.assertEqual(monitor["samples"][-1]["valid_jobs"],row["valid_jobs"])
             self.assertEqual(monitor["samples"][-1]["active_s"],row["elapsed_s"])
+            self.assertEqual(monitor["method"],"psutil-compute-workers-batch-boundary-v2")
+            self.assertEqual(report["resource_monitor_method"],monitor["method"])
             self.assertIsNone(monitor["wall_power_w"])
             self.assertIsNone(monitor["temperature_c"])
             with closing(sqlite3.connect(str(output)+".sqlite3")) as db:
@@ -83,3 +85,36 @@ class WarmEnduranceTests(unittest.TestCase):
                      "--workers","1","--hours","0.000001","--timeout","60","--output",str(output)])
             self.assertEqual(rc,0)
             self.assertEqual(json.loads(output.read_text(encoding="utf-8"))["id"],"EN02")
+
+
+    def test_actual_compute_worker_cpu_time_and_privacy(self):
+        # QD02 Quick is long enough for the Windows CPU accounting tick.
+        # The venv launcher may be idle while its child performs the computation.
+        import psutil
+        case=get_case("QD02","quick")
+        with WarmPool(case,1,60,fixed=True) as pool:
+            worker=pool.workers[0]
+            proc=worker.compute_process
+            self.assertIsNotNone(proc)
+            self.assertTrue(proc.is_running())
+            self.assertTrue(proc.pid==worker.process.pid or
+                            worker.process.pid in [p.pid for p in proc.parents()])
+            before=snapshot(pool,0,0,"start")
+            for i in range(3):
+                r=pool.batch([i])[0]
+                self.assertEqual(r["status"],"passed",r)
+                self.assertIsNone(r.get("compute_pid"))
+            after=snapshot(pool,1,3,"end")
+            self.assertEqual(after["observed_workers"],1)
+            self.assertGreater(after["worker_rss_sum_bytes"],10*1024**2)
+            self.assertGreater(after["worker_cpu_s_sum"]-before["worker_cpu_s_sum"],0.05)
+            self.assertNotIn("compute_pid",json.dumps(pool.startup))
+            self.assertNotIn("compute_pid",json.dumps(after))
+            # Missing identity must never fall back to the launcher.
+            worker.compute_process=None
+            missing=snapshot(pool,1,3,"end")
+            self.assertEqual(missing["observed_workers"],0)
+            self.assertIsNone(missing["worker_rss_sum_bytes"])
+            self.assertIsNone(missing["worker_cpu_s_sum"])
+            worker.compute_process=proc
+        self.assertFalse(proc.is_running())
