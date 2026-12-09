@@ -43,4 +43,6 @@ Initial proposed decisions (2026-12-08). Subject to maintainer review.
 
 | D026 | Explicit reviewed commit compatibility within a pinned local ranking series | Default to exact recorded commit match; permit cross-commit comparison only with a separately pinned administrator policy fixing the reference bundle, lock and approved commit list. Preserve per-entry provenance and current numerical identity checks. Never infer compatibility solely from version labels or submitted metadata. |
 
+| D027 | Persist validated ranking projections before exposing a web service | A local SQLite database pins its reference, compatibility policy and ranking contract. Keep original ZIPs separately; retain only whitelisted metadata and measured medians/throughput. Best core run per alias selects all displayed indices from that same run; preserve history and permit administrator deletion. No participant authentication, policy migration or deployment in this stage. |
+
 Add new decisions with context, alternatives and consequences. Do not silently rewrite accepted historical decisions; supersede explicitly.
