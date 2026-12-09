@@ -23,3 +23,5 @@ The timed OPO includes the per-pass balance diagnostics and fixed-length history
 
     laserbench run --profile quick --category parametric-optics --threads 1
     laserbench run --profile standard --category parametric-optics --threads 1
+
+See [supplemental reference review](parametric_review.md) for untimed full-size independent numerical comparisons.
