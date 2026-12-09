@@ -94,16 +94,25 @@ def preflight(root,head,reference,entries,allow_wrapper=False):
             row["pair_status"]="cross_commit_explicit_review_required"
         else:
             row["pair_status"]="exact_recorded_commit_and_lock"
-    # This intentionally distinguishes existing exact-commit ranking intake
-    # from eligibility for a new compatibility series or official release.
+    # Rehearsal eligibility is independent of the target source screen.
+    # Both archives must still pass current intake and the historical lock
+    # check, and be distinct exact-commit/lock inputs. A later source change
+    # is not a reason to rerun these historical measurements for rehearsal.
+    exact_pair_ready=all(r["archive_valid"] and
+                         r.get("historical_lock_sha256")==r["recorded_lock_sha256"] and
+                         "duplicate_canonical_bundle" not in r["issues"] and
+                         r["pair_status"]=="exact_recorded_commit_and_lock" for r in rows)
+    # Preserve the stricter existing preflight result and exit status.
     ready=all(r["archive_valid"] and not r["issues"]
               and r["pair_status"]=="exact_recorded_commit_and_lock" for r in rows)
     return {"schema_version":1,"kind":"local-ranking-bundle-preflight",
             "target_commit":head,"reference_alias":ref["alias"],"entries":rows,
-            "preflight_passed":ready,"official":False,"approved":False,
+            "preflight_passed":ready,"exact_pair_rehearsal_ready":exact_pair_ready,
+            "official":False,"approved":False,
             "limitations":["Checks recorded data and local Git history only.",
                            "Does not establish actual execution or approve cross-commit comparisons.",
                            "Warnings require human review; no automatic ranking, upload or database write.",
+                           "Exact-pair readiness does not approve the target revision or a reference.",
                            "Failed preflight does not by itself require repeating a measurement."]}
 
 
