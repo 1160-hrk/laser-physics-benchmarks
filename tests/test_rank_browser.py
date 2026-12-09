@@ -80,7 +80,11 @@ class BrowserTests(unittest.TestCase):
 
     def test_login_history_and_logout(self):
         self.assertEqual(self.request("GET","/")[0],401)
-        self.assertEqual(self.request("GET","/login")[0],200)
+        status,_,headers=self.request("GET","/login")
+        self.assertEqual(status,200)
+        self.assertEqual(headers["Referrer-Policy"],"same-origin")
+        self.assertEqual(self.request("POST","/login",form={"credential":self.a["credential"]},
+                                     HTTP_ORIGIN="null")[0],403)
         self.assertEqual(self.request("POST","/login",form={"credential":"bad"})[0],401)
         self.assertEqual(self.request("POST","/login",form={"credential":self.a["credential"]},
                                      HTTP_ORIGIN="https://other.invalid")[0],403)
