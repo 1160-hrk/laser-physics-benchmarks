@@ -6,6 +6,11 @@ from html import escape
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import parse_qs, urlencode, urlsplit
 import sqlite3
+from time import monotonic
+from zipfile import BadZipFile
+import zlib
+
+from . import local_intake
 
 from . import ranking_store as store
 from .leaderboard import LABELS, checked_alias
@@ -46,7 +51,7 @@ def page(title,body):
             "<meta name='viewport' content='width=device-width, initial-scale=1'>"
             "<title>"+e(title)+" | LaserBench</title><style>"+STYLE+"</style></head><body>"
             "<header><a href='/'>LaserBench</a> <small>Local preview · self-reported results</small></header>"
-            "<main>"+body+"</main><footer>Read-only loopback dashboard. No automatic uploads. "
+            "<main>"+body+"</main><footer>Loopback dashboard. No automatic uploads. "
             "Scores are provisional, not authenticated hardware measurements.</footer></body></html>")
 
 
@@ -62,12 +67,14 @@ def machine_link(alias):
     return "/machine?"+urlencode({"alias":alias})
 
 
-def dashboard(board,metric="core"):
+def dashboard(board,metric="core",allow_import=False):
     require(metric in METRICS,"unknown ranking metric")
     rows=sorted(board["entries"],key=lambda r:(metric_value(r,metric) is None,
                   -(metric_value(r,metric) or 0),r["alias"].casefold()))
     maximum=max((metric_value(r,metric) or 0 for r in rows),default=0) or 1
     body="<h1>Machine rankings</h1><p>Reference: <strong>"+e(board["reference_alias"])+        "</strong> · index 1,000 · higher is faster</p>"
+    if allow_import:
+        body+="<p><a href='/import'>Import a benchmark ZIP</a></p>"
     body+="<p class='muted'>"+e(board.get("submission_count",0))+" stored submissions. Best core run per machine; all displayed metrics come from that run.</p><nav aria-label='Ranking metric'>"
     for key,label in METRICS.items():
         body+="<a href='/?"+e(urlencode({"metric":key}))+"'"+(" aria-current='page'" if key==metric else "")+">"+e(label)+"</a>"
@@ -128,10 +135,11 @@ class LocalServer(HTTPServer):
         pass
 
 
-def create_server(db_path,port=8765):
+def create_server(db_path,port=8765,*,allow_import=False):
     require(type(port) is int and 0<=port<=65535,"invalid port")
     # Fail before binding if the database or ranking contract is invalid.
     store.board(db_path)
+    intake=local_intake.Intake(db_path) if allow_import else None
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version="HTTP/1.0"
@@ -147,7 +155,7 @@ def create_server(db_path,port=8765):
             self.send_header("Cache-Control","no-store")
             self.send_header("X-Content-Type-Options","nosniff")
             self.send_header("Referrer-Policy","no-referrer")
-            self.send_header("Content-Security-Policy","default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+            self.send_header("Content-Security-Policy","default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action "+("'self'" if allow_import else "'none'"))
             self.send_header("X-Frame-Options","DENY")
             self.end_headers()
             self.wfile.write(data)
@@ -155,10 +163,13 @@ def create_server(db_path,port=8765):
         def error_page(self,status,message):
             self.response(status,page("Request unavailable","<h1>"+e(message)+"</h1>"))
 
+        def valid_host(self):
+            return (self.headers.get_all("Host")==[f"127.0.0.1:{self.server.server_port}"]
+                    and self.headers.get("Sec-Fetch-Site")!="cross-site")
+
         def do_GET(self):
             # Strict loopback host validation prevents arbitrary DNS-rebinding hosts.
-            if (self.headers.get_all("Host")!=[f"127.0.0.1:{self.server.server_port}"]
-                    or self.headers.get("Sec-Fetch-Site")=="cross-site"):
+            if not self.valid_host():
                 self.error_page(403,"Local dashboard only")
                 return
             if len(self.path)>1024 or not self.path.startswith("/") or self.path.startswith("//"):
@@ -171,7 +182,10 @@ def create_server(db_path,port=8765):
                     require(set(query)<= {"metric"} and all(len(v)==1 for v in query.values()),"invalid query")
                     metric=query.get("metric",["core"])[0]
                     require(metric in METRICS,"unknown metric")
-                    body=dashboard(store.board(db_path),metric)
+                    body=dashboard(store.board(db_path),metric,allow_import)
+                elif url.path=="/import" and intake is not None:
+                    require(not query,"unexpected query")
+                    body=page("Import",local_intake.form(intake.csrf))
                 elif url.path=="/machine":
                     require(set(query)=={"alias"} and len(query["alias"])==1,"invalid alias query")
                     alias=checked_alias(query["alias"][0])
@@ -190,15 +204,69 @@ def create_server(db_path,port=8765):
                 return
             self.response(200,body)
 
+        def read_body(self,limit):
+            lengths=self.headers.get_all("Content-Length") or []
+            require(not self.headers.get_all("Transfer-Encoding") and len(lengths)==1
+                    and lengths[0].isascii() and lengths[0].isdecimal()
+                    and len(lengths[0])<=10,"invalid content length")
+            length=int(lengths[0])
+            require(0<length<=limit,"request body exceeds limit")
+            deadline=monotonic()+15
+            chunks=[]
+            remaining=length
+            while remaining:
+                require(monotonic()<deadline,"request body deadline exceeded")
+                chunk=self.rfile.read1(min(65536,remaining))
+                require(bool(chunk),"incomplete request")
+                chunks.append(chunk)
+                remaining-=len(chunk)
+            return b"".join(chunks)
+
         def do_POST(self):
-            self.error_page(405,"Read-only dashboard")
+            if intake is None:
+                self.error_page(405,"Read-only dashboard")
+                return
+            origin=f"http://127.0.0.1:{self.server.server_port}"
+            if not self.valid_host() or self.headers.get_all("Origin")!=[origin]:
+                self.error_page(403,"Local same-origin request required")
+                return
+            if self.path not in ("/preview","/confirm"):
+                self.error_page(404,"Page not found")
+                return
+            try:
+                types=self.headers.get_all("Content-Type") or []
+                require(len(types)==1,"invalid content type")
+                if self.path=="/preview":
+                    raw=self.read_body(local_intake.MAX_BODY)
+                    fields=local_intake.multipart(types[0],raw)
+                    preview,ticket=intake.preview(fields)
+                    body=page("Review",local_intake.review(preview,ticket,intake.csrf))
+                else:
+                    fields=local_intake.confirmation(types[0],self.read_body(1024))
+                    result=intake.commit(fields)
+                    body=page("Registered","<h1>"+("Registered" if result["added"] else "Already registered")
+                              +"</h1><p>"+e(result["alias"])+"</p><p><a href='/'>View rankings</a></p>")
+            except (ValueError,KeyError,TypeError,AttributeError,OverflowError,RecursionError,
+                    BadZipFile,EOFError,zlib.error,RuntimeError):
+                self.error_page(400,"Invalid, incompatible or expired submission")
+                return
+            except (sqlite3.Error,OSError):
+                self.error_page(503,"Local import unavailable")
+                return
+            self.response(200,body)
 
-    return LocalServer(("127.0.0.1",port),Handler)
+    class IntakeServer(LocalServer):
+        def service_actions(self):
+            if intake is not None:
+                intake.expire()
+
+    return IntakeServer(("127.0.0.1",port),Handler)
 
 
-def serve(db_path,port=8765):
-    with create_server(db_path,port) as server:
-        print(f"Read-only local dashboard: http://127.0.0.1:{server.server_port}/",flush=True)
+def serve(db_path,port=8765,*,allow_import=False):
+    with create_server(db_path,port,allow_import=allow_import) as server:
+        mode="Local import enabled" if allow_import else "Read-only local dashboard"
+        print(f"{mode}: http://127.0.0.1:{server.server_port}/",flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
