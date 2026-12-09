@@ -15,6 +15,7 @@ import stat
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from time import time
 
 from laserbench import rank_backup
 from laserbench.release_review import PACKAGE_PINS
@@ -85,13 +86,18 @@ def check_certificate(cert,key):
     def password():
         raise ValueError("interactive encrypted key not supported in staging")
     context.load_cert_chain(str(cert),str(key),password=password)
-    for args in (["-checkend",str(MIN_CERT_SECONDS)],["-checkip","127.0.0.1"]):
+    for args in (["-checkend",str(MIN_CERT_SECONDS)],["-checkip","127.0.0.1"],["-startdate"]):
         result=subprocess.run(["openssl","x509","-in",str(cert),"-noout",*args],
-                              capture_output=True,timeout=10,check=True)
+                              capture_output=True,timeout=10,check=True,
+                              env={**os.environ,"LC_ALL":"C"})
         if args[0]=="-checkip":
             # Some OpenSSL versions return zero even for a mismatch.
             require(b"IP 127.0.0.1 does match certificate" in result.stdout,
                     "certificate does not match staging IP")
+        elif args[0]=="-startdate":
+            start=result.stdout.decode("ascii").strip()
+            require(start.startswith("notBefore=") and ssl.cert_time_to_seconds(start[10:])<=time(),
+                    "certificate is not yet valid")
 
 
 def run(env,uid,*,runtime=version,certificate_check=check_certificate):
