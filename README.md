@@ -17,7 +17,7 @@ Standard is the default. Quick and Extended are selected with `--profile quick` 
 
     uv run --locked laserbench endurance --benchmark QD02 --profile standard --engine warm --workers 8 --hours 8 --timeout 1800 --output results/endurance-8h.json
 
-See [user benchmark instructions](docs/benchmark_suite.md) for modes, local HTML and ZIP results, worker selection, and shorter endurance checks. No automatic uploads or official scores.
+See [user benchmark instructions](docs/benchmark_suite.md) for modes, local HTML and ZIP results, worker selection, and shorter endurance checks. Standard additionally measures native threading for three representative kernels and produces a workload-specific operating guide (guidance.html). No automatic uploads or official scores.
 
 ## Goals
 
