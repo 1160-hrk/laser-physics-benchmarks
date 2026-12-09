@@ -49,4 +49,6 @@ Initial proposed decisions (2026-12-08). Subject to maintainer review.
 
 | D029 | Explicit local ZIP preview and consent before registration | Keep the dashboard read-only by default. Opt-in import uses bounded memory-only ZIP input, same-origin POST, a form token, a single-use expiring preview ticket, the full stored projection and transactional revalidation. No network deployment, participant identity or authorization is implied. |
 
+| D030 | Managed ranking ownership before enabling remote writes | Upgrade only empty local stores to a distinct schema version; provision opaque participant IDs and random revocable bearer credentials, store credential hashes only, and require administrator-assigned machine aliases. Authenticate and check ownership within mutation transactions; reject legacy local writes in managed mode. No filesystem access for untrusted participants and no live network service yet. |
+
 Add new decisions with context, alternatives and consequences. Do not silently rewrite accepted historical decisions; supersede explicitly.

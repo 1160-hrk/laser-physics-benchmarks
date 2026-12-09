@@ -108,6 +108,29 @@ def main(argv=None):
     web.add_argument("--db",type=Path,default=RANK_DB)
     web.add_argument("--port",type=int,default=8765)
     web.add_argument("--allow-local-import",action="store_true",help="enable explicit local ZIP import; never expose to a network")
+    admin=sub.add_parser("rank-admin",help="local administrator operations for a managed ranking database")
+    admin.add_argument("--db",type=Path,default=RANK_DB)
+    ops=admin.add_subparsers(dest="admin_operation",required=True)
+    for name in ("enable","issue","accounts"):
+        ops.add_parser(name)
+    for name in ("rotate","revoke","assign"):
+        op=ops.add_parser(name)
+        op.add_argument("participant_id")
+        if name=="assign":
+            op.add_argument("--alias",required=True)
+    ar=ops.add_parser("remove")
+    ar.add_argument("digest")
+    member=sub.add_parser("rank-member",help="exercise managed participant operations locally")
+    member.add_argument("--db",type=Path,default=RANK_DB)
+    mo=member.add_subparsers(dest="member_operation",required=True)
+    mo.add_parser("aliases")
+    mh=mo.add_parser("history")
+    mh.add_argument("--alias",required=True)
+    ms=mo.add_parser("submit")
+    ms.add_argument("input",type=Path)
+    ms.add_argument("--alias",required=True)
+    mr=mo.add_parser("remove")
+    mr.add_argument("digest")
     operations=rs.add_subparsers(dest="rank_operation",required=True)
     init=operations.add_parser("init")
     init.add_argument("--reference",type=Path,required=True)
@@ -134,6 +157,61 @@ def main(argv=None):
     q.add_argument("--format",choices=("html","csv","md"),default="html")
     q.add_argument("--output",type=Path)
     args = p.parse_args(argv)
+    if args.command in ("rank-admin","rank-member"):
+        import sqlite3
+        import zlib
+        from zipfile import BadZipFile
+        from . import participant_store as participants
+        try:
+            if args.command=="rank-admin":
+                op=args.admin_operation
+                if op=="enable":
+                    result=participants.enable(args.db)
+                elif op=="issue":
+                    result=participants.issue(args.db)
+                elif op=="accounts":
+                    result=participants.accounts(args.db)
+                elif op=="assign":
+                    result=participants.assign(args.db,args.participant_id,args.alias)
+                elif op=="rotate":
+                    result=participants.rotate(args.db,args.participant_id)
+                elif op=="revoke":
+                    result=participants.revoke(args.db,args.participant_id)
+                else:
+                    result=participants.admin_remove(args.db,args.digest)
+            else:
+                from getpass import getpass,GetPassWarning
+                import warnings
+                from .leaderboard import MAX_ZIP
+                # No command-line secret and no echo fallback.
+                with warnings.catch_warnings():
+                    warnings.simplefilter("error",GetPassWarning)
+                    credential=getpass("Participant credential: ")
+                op=args.member_operation
+                if op=="aliases":
+                    result=participants.aliases(args.db,credential)
+                elif op=="history":
+                    result=participants.history(args.db,credential,args.alias)
+                elif op=="remove":
+                    if input("Type REMOVE to confirm deletion: ")!="REMOVE":
+                        return 1
+                    result=participants.remove(args.db,credential,args.digest)
+                else:
+                    with args.input.open("rb") as stream:
+                        raw=stream.read(MAX_ZIP+1)
+                    preview=participants.preview(args.db,credential,raw,args.alias)
+                    print(json.dumps(preview,indent=2,allow_nan=False))
+                    if input("Type REGISTER to store this measurement locally: ")!="REGISTER":
+                        return 1
+                    result=participants.submit(args.db,credential,raw,args.alias,
+                        expected_digest=preview["projection"]["bundle_sha256"],
+                        expected_reference=preview["reference_bundle_sha256"],
+                        expected_series=preview["series_sha256"],consent=True)
+            print(json.dumps(result,indent=2,allow_nan=False))
+            return 0
+        except (ValueError,OSError,TypeError,KeyError,AttributeError,OverflowError,
+                sqlite3.Error,BadZipFile,RuntimeError,RecursionError,EOFError,zlib.error,Warning):
+            p.error("managed ranking operation failed; check local database, permissions and input")
     if args.command=="rank-web":
         import sqlite3
         from .local_web import serve
