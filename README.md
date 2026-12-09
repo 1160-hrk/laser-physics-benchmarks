@@ -12,7 +12,7 @@ From a clean Git checkout of the same reviewed commit, with Git and uv installed
 
     uv run --locked --python 3.12 python scripts/first_run.py
 
-The same command works in macOS/Linux terminals and Windows PowerShell. It prepares the locked Python environment, checks the checkout, runs Standard and writes an offline results index. Use `--setup-only` to check installation without measuring; use `--open` to open the local index after the run. See [first-run instructions](docs/first_run.md). The original `uv run --locked laserbench benchmark` remains available.
+The same command works in macOS/Linux terminals and Windows PowerShell. It prepares the locked Python environment, checks the checkout, runs Standard and writes an offline results index. Use `--setup-only` to check installation without measuring; use `--open` to open the local index after the run. See [first-run instructions](docs/first_run.md) and the [participant quick start](docs/local_preview.md). The original `uv run --locked laserbench benchmark` remains available.
 
 Standard is the default. Quick and Extended are selected with `--profile quick` or `--profile extended`; optional PySCF cases with `--chemistry` after installing the chemistry extra. Long endurance is a separate opt-in command:
 
