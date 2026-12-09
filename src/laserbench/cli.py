@@ -104,6 +104,9 @@ def main(argv=None):
     rs=sub.add_parser("rank-store",help="manage a local persistent ranking series")
     from .ranking_store import DEFAULT_DB as RANK_DB
     rs.add_argument("--db",type=Path,default=RANK_DB)
+    web=sub.add_parser("rank-web",help="serve a read-only loopback ranking dashboard")
+    web.add_argument("--db",type=Path,default=RANK_DB)
+    web.add_argument("--port",type=int,default=8765)
     operations=rs.add_subparsers(dest="rank_operation",required=True)
     init=operations.add_parser("init")
     init.add_argument("--reference",type=Path,required=True)
@@ -130,6 +133,13 @@ def main(argv=None):
     q.add_argument("--format",choices=("html","csv","md"),default="html")
     q.add_argument("--output",type=Path)
     args = p.parse_args(argv)
+    if args.command=="rank-web":
+        import sqlite3
+        from .local_web import serve
+        try:
+            return serve(args.db,args.port)
+        except (ValueError,OSError,KeyError,TypeError,sqlite3.Error) as exc:
+            p.error(str(exc))
     if args.command=="rank-store":
         import sqlite3
         import zlib
