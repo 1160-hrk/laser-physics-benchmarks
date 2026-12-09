@@ -26,6 +26,14 @@ The initial 2000/4000-step reference comparison returned 1.31143e-4, above the u
 
 A separate run doubles the temporal grid resolution while holding the window and fine longitudinal step count fixed. Every second point lies on the original grid; compare the sampled complex fields. This diagnostic includes both the change in Raman quadrature and temporal discretization, and does not prove continuum convergence. Its magnitude is reported but does not automatically reject a production case; nonfinite reference fields fail the review. All checks are untimed, use synthetic models, and do not establish experimental accuracy or release approval.
 
+## Other Standard reviews
+
+See the [parametric optics](parametric_review.md), [laser dynamics](laser_review.md) and [numerical kernel](kernel_review.md) supplemental reference reviews. All 16 Standard cases passed their supplemental checks in PRs #37, #39, #40, #41 and #42. These are numerical checks of the specified synthetic/discrete models, not complete scientific release approval.
+
+## Unified evidence
+
+The Scientific reference review workflow runs the five groups in parallel on the same checkout. Each captures the report, current Standard case metadata, commit, lock SHA-256, catalog SHA-256 and pinned package versions. The aggregate job requires exact group and row coverage (including the quantum Quick diagnostics), matching provenance, report digest, matching case metadata and successful group/row flags. It retains the complete reports and their evidence digests in the `scientific-standard-summary` artifact for 30 days. This is a consistency/coverage check, not a signature or an independent recalculation of every reported metric. Raw reports remain in the group artifacts. No hardware timings, real measurements or official scores are included. For a long-lived release review, retain the artifact separately with the reviewed source and measurement provenance.
+
 ## Remaining scientific review
 
-Parametric optics, laser dynamics and numerical kernels already have smoke-level tests and/or case-specific recorded validation. Additional full-size reference/refinement evidence must be evaluated per model. Optional chemistry remains separately reviewed; the H2 integral-formula test is not an external benzene RHF/RKS/MP2 reference. The eight-hour endurance run is optional and does not gate routine Standard measurements. Release approval, private real-bundle integration, and the reviewed frozen reference remain separate gates.
+Additional full-size solver tolerance and continuum/grid convergence questions remain per model (especially NL02); OP03 has less numerical error margin than OP01/OP02. Extended and target-platform evidence remain separate. Optional chemistry remains separately reviewed; the H2 integral-formula test is not an external benzene RHF/RKS/MP2 reference. The eight-hour endurance run is optional and does not gate routine Standard measurements. Release approval, private real-bundle integration, and the reviewed frozen reference remain separate gates.
