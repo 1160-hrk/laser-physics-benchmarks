@@ -110,13 +110,14 @@ def main(argv=None):
     args = p.parse_args(argv)
     if args.command=="leaderboard":
         from zipfile import BadZipFile
+        import zlib
         from .leaderboard import build,write_preview
         try:
             board=build(args.reference,args.reference_sha256,args.reference_alias,args.entry)
             write_preview(board,args.output,args.format)
             print(f"Provisional local leaderboard: {args.output} ({len(board['entries'])} included, {len(board['excluded'])} excluded)")
             return 0 if not board["excluded"] else 2
-        except (ValueError,OSError,TypeError,KeyError,AttributeError,OverflowError,BadZipFile,RuntimeError,RecursionError) as exc:
+        except (ValueError,OSError,TypeError,KeyError,AttributeError,OverflowError,BadZipFile,RuntimeError,RecursionError,EOFError,zlib.error) as exc:
             p.error(str(exc))
     if args.command=="benchmark":
         from .benchmark_suite import run_suite
