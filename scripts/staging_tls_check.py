@@ -66,7 +66,10 @@ def main():
                 deadline=monotonic()+30
                 while True:
                     if process.poll() is not None or monotonic()>=deadline:
-                        raise RuntimeError("staging server failed to start; inspect synthetic server log")
+                        # Report only startup diagnostics, before any credential-bearing request.
+                        log.flush()
+                        diagnostic=(root/"server.log").read_bytes()[-4096:].decode("utf-8",errors="replace")
+                        raise RuntimeError("staging server failed to start: "+diagnostic)
                     try:
                         status,_,_=request(port,context,"GET","/v1/board")
                         require(status==401,"unexpected unauthenticated response")
@@ -118,7 +121,7 @@ def main():
                 except subprocess.TimeoutExpired:
                     process.kill()
                     process.wait(timeout=5)
-                # Only synthetic records and ephemeral credentials were used. Never emit this log.
+                # Never emit logs from credential-bearing requests.
     return 0
 
 
