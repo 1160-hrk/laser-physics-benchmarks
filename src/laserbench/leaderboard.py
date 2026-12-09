@@ -234,6 +234,14 @@ def build(reference_path,reference_digest,reference_alias,entries,*,series_path=
             continue
         digests.add(candidate["bundle_sha256"])
         rows.append(row)
+    return assemble(ref,rows,excluded,policy,series_sha256)
+
+
+def assemble(ref,rows,excluded,policy=None,series_sha256=None):
+    """Rank validated, scored records (one selected run per alias)."""
+    reference_digest=ref["bundle_sha256"]
+    reference_alias=ref["alias"]
+    approved=set(policy["approved_commits"]) if policy else None
     rows.sort(key=lambda r:(-r["core_index"],r["alias"]))
     for row in rows:
         row["core_rank"]=1+sum(r["core_index"]>row["core_index"] for r in rows)

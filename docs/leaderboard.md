@@ -1,6 +1,6 @@
 # Laboratory leaderboard (planned)
 
-Status: offline preview implemented on a feature branch; authenticated server and official release remain planned. The preview can be developed independently of the optional endurance run.
+Status: offline preview and compatibility series merged; local persistent ranking store implemented on a feature branch. Authenticated server and official release remain planned. The preview can be developed independently of the optional endurance run.
 
 ## Purpose
 Provide an enjoyable opt-in internal leaderboard on a lab-managed server. Members can run the same benchmark release on their own machines and voluntarily submit results. The leaderboard is not a measure of individual research ability.
@@ -17,7 +17,7 @@ The provisional core index is the geometric mean over exactly 16 valid Standard 
 
 The intake checks bounded compressed/uncompressed sizes, allowed filenames, duplicate entries, SHA-256 digests, current case identities, fixed serial measurement policy, timing/check consistency, environment metadata, pinned core dependency versions, and matching reference commit and lock digest. It does not verify that a self-reported machine actually ran the code, that the lock was used, or that unrelated workloads were absent. Core records with unobserved native pools remain labeled. Optional files are parsed and hash-checked but their metrics are not used in rankings. Do not submit measurements from CI or uncontrolled loads as official references. By default the preview requires exactly matching recorded benchmark commits. A local administrator-reviewed compatibility series can explicitly allow multiple commits, as described below.
 
-No remote server, persistent participant account, public submission, cryptographic authentication, history or official score is implemented in this stage. The ZIP reader has local-input safeguards but is not a complete security boundary for untrusted network requests.
+No remote server, persistent participant account, public submission, cryptographic authentication or official score is implemented in the offline preview. The ZIP reader has local-input safeguards but is not a complete security boundary for untrusted network requests.
 
 ## Compatibility series
 
@@ -31,6 +31,24 @@ An administrator-owned local JSON policy has the following fields:
      "approved_commits":["<40 lowercase hexadecimal characters>"]}
 
 Keep the exact reference ZIP bytes, policy bytes and policy digest together. Do not accept a policy supplied by the submitting user. Compute its SHA-256 locally and add `--series results/series.json --series-sha256 FULL_LOWERCASE_SHA256` to the leaderboard command. Without these options, exact-commit matching is unchanged. The report records the series ID, policy hash, full approved commit set and each entry's actual commit. Updating the approved list changes the policy hash but does not rescale the existing reference. No official reference or series is automatically installed. The registry still represents only the current workload contract, not a historical multi-revision execution environment.
+
+## Persistent local ranking store
+
+The administrator can initialize a separate SQLite database for one reference and reviewed compatibility policy. This is not the raw-byte collection database, a multi-user service, or a network security boundary.
+
+    uv run --locked laserbench rank-store init --reference results/reference/benchmark.zip --reference-sha256 FULL_LOWERCASE_SHA256 --reference-alias M4-Pro
+    uv run --locked laserbench rank-store add results/windows/benchmark.zip --alias Windows-i9
+    uv run --locked laserbench rank-store history --alias Windows-i9
+    uv run --locked laserbench rank-store board --output results/leaderboard.html
+    uv run --locked laserbench rank-store remove FULL_SUBMISSION_BUNDLE_SHA256
+
+Use --db PATH before the operation to select a separate database; the default is results/ranking.sqlite3. Optional --series and --series-sha256 are accepted at initialization. The reference and approved commit list are immutable for this database version; updating the approved list requires a reviewed migration (not yet implemented) or a new database. A fingerprint of the core case identities, Quick QD02 identity and explicit ranking contract version prevents silent reuse after incompatible contract changes. Maintainers must increment the ranking contract version if the scoring or intake contract changes.
+
+Only the validated projection (machine alias, whitelisted hardware and power metadata, case medians/categories, eligible Auto rate/worker count, recorded commit and lock, bundle digest and observation flags) and administrator configuration are stored. Source ZIPs, arbitrary guidance text, paths and full environment dumps are not persisted. Keep original ZIPs separately for scientific re-audit. The store has a 1000-submission limit, rejects repeated bytes under a different alias and prevents reusing an alias for different recorded machine metadata. Aliases are case-insensitive for uniqueness; the original spelling is retained. Identical bytes under the same alias are idempotent. Repacking a ZIP may change its hash; this is not anti-cheat or identity verification.
+
+Each alias retains its accepted measurement history. The default board selects the highest core index per alias (newest registered run for an exact tie). Category and Auto values come from that same selected run, not independent maxima. The fixed reference is always present. Removing a non-reference record recomputes the selection. The administrator can remove records by full digest; no participant authorization is implemented yet. SQLite secure_delete is enabled for writes, but this is not guaranteed erasure of backups, old reports, filesystem snapshots or copies. Store files must be writable only by the trusted administrator. Internal checksums detect accidental corruption, not malicious database changes. All scores remain provisional.
+
+The next step is an authenticated service with explicit participant ownership, safe request limits, upload preview/consent and tested deployment controls. Do not expose this CLI or database directly to the network.
 
 ## Proposed architecture
 - Keep the benchmark runner offline-capable and independent of the server.
