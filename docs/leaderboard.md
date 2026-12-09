@@ -1,6 +1,6 @@
-# Laboratory leaderboard (planned)
+# Laboratory leaderboard (development preview)
 
-Status: offline preview, compatibility series, persistent ranking store and local browser dashboard merged; opt-in local browser import merged; managed participant ownership merged; authenticated loopback API and explicit client merged; HTTPS-only WSGI deployment adapter merged; authenticated browser views merged; verified administrator snapshot and recovery commands implemented on a feature branch. Authenticated server and official release remain planned. The preview can be developed independently of the optional endurance run.
+Status: offline preview, compatibility series, persistent ranking store and local browser dashboard merged; opt-in local browser import merged; managed participant ownership merged; authenticated loopback API and explicit client merged; HTTPS-only WSGI deployment adapter merged; authenticated browser views merged; verified administrator snapshot and recovery commands merged. Linux loopback TLS staging, readiness checks and retained backup generations are implemented and tested with synthetic fixtures. Real browser staging, actual systemd activation, lab deployment and official release remain open. The preview can be developed independently of the optional endurance run.
 
 ## Purpose
 Provide an enjoyable opt-in internal leaderboard on a lab-managed server. Members can run the same benchmark release on their own machines and voluntarily submit results. The leaderboard is not a measure of individual research ability.
