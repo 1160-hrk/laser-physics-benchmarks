@@ -45,4 +45,6 @@ Initial proposed decisions (2026-12-08). Subject to maintainer review.
 
 | D027 | Persist validated ranking projections before exposing a web service | A local SQLite database pins its reference, compatibility policy and ranking contract. Keep original ZIPs separately; retain only whitelisted metadata and measured medians/throughput. Best core run per alias selects all displayed indices from that same run; preserve history and permit administrator deletion. No participant authentication, policy migration or deployment in this stage. |
 
+| D028 | Read-only loopback browser dashboard before network deployment | Reuse the validated local ranking store and separate upload/authentication from display. Bind only to 127.0.0.1, restrict Host, escape HTML, suppress request logs, and expose no writes. The standard-library viewer is not a production network service. |
+
 Add new decisions with context, alternatives and consequences. Do not silently rewrite accepted historical decisions; supersede explicitly.
