@@ -24,6 +24,8 @@ def complex_sum(values):
 
 
 def gemm_samples(a,b,c):
+    if not all(np.isfinite(x).all() for x in (a,b,c)):
+        raise RuntimeError("nonfinite GEMM arrays")
     # Deterministic stratified indices, including both matrix boundaries.
     rows=np.unique(np.linspace(0,a.shape[0]-1,min(9,a.shape[0]),dtype=int))
     cols=np.unique(np.linspace(0,b.shape[1]-1,min(9,b.shape[1]),dtype=int))
