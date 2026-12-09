@@ -13,7 +13,7 @@ The Extended profile increases workload size without changing Smoke, Quick or St
 | QD02 | 1024 complex states | 4096 complex states (8192 real ODE variables) |
 | QD03 | 192 x 192 density matrix | 768 x 768 density matrix |
 | NL01 | 8192 points, 1200 steps | 32768 points, 2400 steps |
-| NL02 | 8192 points, 1000 steps | 32768 points, 2000 steps |
+| NL02 | 8192 points, 1000 steps | 16384 points, 2000 steps (r2) |
 | OP01 | 16384 conditions, 200 steps | 131072 conditions, 200 steps |
 | OP02 | 4096 points, 80 steps | 16384 points, 160 steps |
 | OP03 | 2048 points, 20 steps/pass, 300 passes | 8192 points, 40 steps/pass, 300 passes |
@@ -22,6 +22,10 @@ The Extended profile increases workload size without changing Smoke, Quick or St
 | LS03 | 4096 points, 5000 round trips | 16384 points, 5000 round trips |
 
 All cases use their existing algorithms, validation procedures and tolerances. Physical propagation intervals, cavity round-trip counts, time windows and coefficients are retained; discretization and/or ensemble/basis size change. The density matrix remains matrix-free with respect to the Liouvillian, but storage and operations on the density matrix itself scale as N squared. The synthetic TDSE chain is not a full molecular rovibrational model. Increasing resolution does not by itself demonstrate a more realistic physical model.
+
+## NL02 revision 2 candidate
+
+Initial Extended NL02 r1 (32768 points, 2000 steps) failed longitudinal refinement and both edge checks on native macOS and Windows. The r2 candidate reduces the temporal grid to 16384 points, keeping 2000 steps, all physical parameters, the algorithm and validation thresholds unchanged. The local independent reproduction using NumPy 2.3.5 and SciPy 1.17.0 yielded a relative field difference of 3.97e-8 between 2000 and 4000 steps, temporal edge fraction 4.20e-12, spectral edge fraction 2.46e-21. Comparing 8192 points/2000 steps to the 16384-point/4000-step field on the coarse grid gave 2.31e-4. These are exploratory numerical checks in a different software environment, not locked benchmark timings or proof of continuum convergence. The finer-grid instability mechanism remains unresolved. Recheck the actual registered case on both target machines before freezing Extended. Only Extended NL02 changes revision; Standard and other cases retain their identities.
 
 ## Opt-in calibration
 
