@@ -1,6 +1,6 @@
 # Laboratory leaderboard (planned)
 
-Status: offline preview, compatibility series, persistent ranking store and local browser dashboard merged; opt-in local browser import implemented on a feature branch. Authenticated server and official release remain planned. The preview can be developed independently of the optional endurance run.
+Status: offline preview, compatibility series, persistent ranking store and local browser dashboard merged; opt-in local browser import merged; managed participant ownership implemented on a feature branch. Authenticated server and official release remain planned. The preview can be developed independently of the optional endurance run.
 
 ## Purpose
 Provide an enjoyable opt-in internal leaderboard on a lab-managed server. Members can run the same benchmark release on their own machines and voluntarily submit results. The leaderboard is not a measure of individual research ability.
@@ -67,6 +67,28 @@ This standard-library HTTP viewer is read-only by default and binds exclusively 
 On the same computer, open http://127.0.0.1:8765/ and select Import a benchmark ZIP. Choose the original Standard benchmark.zip and a nonpersonal machine alias. The preview validates archive contents, compatibility, existing aliases, duplicates and capacity without writing to the ranking database. It displays the exact whitelisted stored projection and provisional core/Auto indices; explicitly check the consent box and confirm to register. The server revalidates the same archive bytes and repeats eligibility checks inside the insertion transaction. No supplied filename is used as a path; no arbitrary files are extracted. The archive is held temporarily in memory, not saved by the server. Only one preview can be pending; it expires after ten minutes, is replaced by a subsequent valid preview request, and the confirmation ticket is single-use. Keep the original archive locally for re-audit.
 
 The opt-in mode accepts only loopback, same-origin POST requests with an unpredictable form token, bounded body and recognized form fields. It is still an administrator-local prototype; a token is not a participant login or proof of authorization. Anyone able to use the local browser service can import under an available machine alias. Do not use a reverse proxy, port forwarding or tunnel, and do not expose this service to a lab network. Authenticated user ownership, production request handling and retention policies remain separate release gates. Stop the server with Ctrl+C after importing.
+
+## Managed participant ownership (local prototype)
+
+Use a dedicated, newly initialized ranking database. The following operations run **on the trusted administrator's computer**, not on a participant's remote machine:
+
+    uv run --locked laserbench rank-admin --db results/managed.sqlite3 enable
+    uv run --locked laserbench rank-admin --db results/managed.sqlite3 issue
+    uv run --locked laserbench rank-admin --db results/managed.sqlite3 assign PARTICIPANT_ID --alias Lab-Desktop
+    uv run --locked laserbench rank-admin --db results/managed.sqlite3 accounts
+
+Initialize that database first using rank-store init with the pinned reference and optional series. Enabling managed mode upgrades its SQLite schema version from 1 to 2 and is allowed only with no candidate submissions. Existing local databases are unaffected; do not downgrade a managed database. Older code rejects the new schema version. The administrator provisions an opaque participant ID and a randomly generated 256-bit bearer credential. Issue and rotate print the plaintext credential once; deliver it securely, never paste it into issue trackers, logs or command lines. Only its SHA-256 digest is stored; participant identifiers and credential hashes are excluded from ranking reports.
+
+The administrator assigns globally unique, case-insensitive machine aliases, excluding the pinned reference alias. A participant can hold multiple aliases. Ownership is not inferred from hardware metadata. The participant may preview, submit, inspect their own history and delete their own results. Submission and deletion authenticate and check ownership inside the SQLite write transaction; preview is read-only, and a revoked or rotated credential cannot subsequently commit a submission. Revocation disables access but leaves existing rankings intact; an administrator may explicitly remove a run by digest. Rotate changes the credential for an active participant. Reassigning aliases, restoring revoked accounts and migrating existing nonempty local stores are deliberately unsupported at this stage. Limits: 200 participant records, 500 alias assignments, 1000 submissions.
+
+For local integration testing only, the rank-member command prompts for the credential without echoing it:
+
+    uv run --locked laserbench rank-member --db results/managed.sqlite3 aliases
+    uv run --locked laserbench rank-member --db results/managed.sqlite3 submit results/standard/benchmark.zip --alias Lab-Desktop
+    uv run --locked laserbench rank-member --db results/managed.sqlite3 history --alias Lab-Desktop
+    uv run --locked laserbench rank-member --db results/managed.sqlite3 remove FULL_SUBMISSION_BUNDLE_SHA256
+
+The submit command displays the stored projection and requires typing REGISTER before inserting; remove requires typing REMOVE. The ordinary rank-store add/remove and opt-in local browser import reject managed databases. Local rank-store board/history and read-only rank-web remain administrator-local views of the shared rankings. They are not authenticated routes. The database file and administrator commands must never be accessible to untrusted participants. This is a service-layer authorization contract, not a security boundary against users with filesystem or Python execution access. No HTTP authentication, remote access, TLS, participant accounts provisioned on a live server, or production deployment is provided here.
 
 ## Proposed architecture
 - Keep the benchmark runner offline-capable and independent of the server.
