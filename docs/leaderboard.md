@@ -25,6 +25,12 @@ For an unchanged measurement protocol across reporting-only changes, keep the sa
 
 Use the [conservative Git tree compatibility screen](compatibility_audit.md) as a preliminary change/provenance check. It never replaces the explicit review or approves a commit.
 
+Before selecting a provisional reference, optionally create a private, non-activatable review draft from the original canonical Standard ZIP:
+
+    uv run --locked --python 3.12 python scripts/propose_series.py --reference PATH_TO_ORIGINAL_ZIP --reference-sha256 FULL_SHA256 --reference-alias MACHINE_ALIAS --target FULL_TARGET_COMMIT --output results/series-review-draft.json
+
+The draft checks current archive intake, the pinned original bytes, full Git ancestry, matching recorded/historical/target locks and the source screen. It records the current ranking contract fingerprint, proposed commits, conditions and review warnings. A successful run is not approval, even if the source screen passes. A changed lock or invalid archive fails; manual source review can remain outstanding in a valid draft. The draft is deliberately rejected by the active series-policy reader. Review original journals, measurement conditions, scientific evidence, native-thread limitations and source changes separately. Keep draft and measurements private. Only after explicit administrator approval create a separate policy with the exact approved commits and pinned reference. Do not convert a draft automatically or use a derived diagnostic wrapper as the frozen reference.
+
 An administrator-owned local JSON policy has the following fields:
 
     {"schema_version":1,"kind":"leaderboard-series","series_id":"standard-preview-v1",
