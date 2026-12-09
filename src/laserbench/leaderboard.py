@@ -33,10 +33,14 @@ LABELS={"numerical-kernels":"Numerical kernels","quantum-dynamics":"Quantum dyna
 
 def read_bundle(path):
     """Read only named files in memory; never extract archive paths."""
-    from io import BytesIO
     with Path(path).open("rb") as f:
         raw=f.read(MAX_ZIP+1)
-    require(len(raw)<=MAX_ZIP,"bundle exceeds compressed size limit")
+    return read_bundle_bytes(raw)
+
+
+def read_bundle_bytes(raw):
+    from io import BytesIO
+    require(isinstance(raw,bytes) and len(raw)<=MAX_ZIP,"bundle exceeds compressed size limit")
     digest=sha256(raw).hexdigest()
     with ZipFile(BytesIO(raw)) as archive:
         infos=archive.infolist()
@@ -82,8 +86,14 @@ def safe_machine(env):
 
 
 def inspect_bundle(path,alias):
+    with Path(path).open("rb") as f:
+        raw=f.read(MAX_ZIP+1)
+    return inspect_bundle_bytes(raw,alias)
+
+
+def inspect_bundle_bytes(raw,alias):
     alias=checked_alias(alias)
-    m,objects,digest=read_bundle(path)
+    m,objects,digest=read_bundle_bytes(raw)
     require(m.get("kind")=="benchmark-suite" and type(m.get("suite_revision")) is int
             and m["suite_revision"]==1 and m.get("profile")=="standard"
             and m.get("state") in ("completed","completed_with_issues")
