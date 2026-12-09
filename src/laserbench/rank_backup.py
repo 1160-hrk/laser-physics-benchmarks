@@ -7,7 +7,6 @@ from contextlib import closing
 from hashlib import sha256
 import os
 from pathlib import Path
-import shutil
 import sqlite3
 from tempfile import TemporaryDirectory
 from time import monotonic
@@ -86,7 +85,7 @@ def destination(path):
 def publish(temp,target):
     # Hard-link only after full verification; same-filesystem, atomic no-clobber.
     # Unsupported filesystems fail rather than using an overwrite fallback.
-    with temp.open("rb") as stream:
+    with temp.open("r+b") as stream:
         os.fsync(stream.fileno())
     os.link(temp,target)
 
@@ -101,10 +100,11 @@ def backup(source,target):
         os.close(fd)
         with closing(sqlite3.connect(source.as_uri()+"?mode=ro",uri=True,timeout=5)) as src, closing(sqlite3.connect(temp,timeout=5)) as dst:
             src.execute("PRAGMA trusted_schema=OFF")
+            page_size=src.execute("PRAGMA page_size").fetchone()[0]
             deadline=monotonic()+30
             def progress(status,remaining,total):
                 require(monotonic()<=deadline,"backup deadline exceeded")
-                require(total*src.execute("PRAGMA page_size").fetchone()[0]<=MAX_BYTES,
+                require(total*page_size<=MAX_BYTES,
                         "database exceeds snapshot size limit")
             src.backup(dst,pages=128,progress=progress,sleep=0.05)
             dst.execute("PRAGMA journal_mode=DELETE")
