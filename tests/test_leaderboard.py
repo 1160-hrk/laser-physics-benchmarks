@@ -132,3 +132,44 @@ class RankingTests(unittest.TestCase):
             self.assertNotIn("alert(1)",json.dumps(board))
             with self.assertRaises(ValueError):
                 inspect_bundle(p,"<script>")
+
+
+    def test_explicit_cross_commit_series(self):
+        with tempfile.TemporaryDirectory() as d:
+            ref,candidate,policy=map(lambda n:Path(d)/n,("ref.zip","other.zip","series.json"))
+            digest=make_bundle(ref)
+            def new_commit(m,o):
+                for env in (m["environment"],m["environment_after"],
+                            o["core.json"]["environment"],o["parallel.json"]["environment"]):
+                    env["git"]["commit"]="c"*40
+            make_bundle(candidate,2.,new_commit)
+            entries=[("Other",candidate)]
+            self.assertEqual(len(build(ref,digest,"Reference",entries)["excluded"]),1)
+            data={"schema_version":1,"kind":"leaderboard-series","series_id":"standard-preview-v1",
+                  "reference_bundle_sha256":digest,"lock_sha256":"b"*64,
+                  "approved_commits":["a"*40,"c"*40]}
+            def write_policy():
+                policy.write_text(json.dumps(data),encoding="utf-8")
+                return sha256(policy.read_bytes()).hexdigest()
+            h=write_policy()
+            board=build(ref,digest,"Reference",entries,series_path=policy,series_sha256=h)
+            self.assertEqual(board["excluded"],[])
+            self.assertAlmostEqual(board["entries"][1]["core_index"],500.)
+            self.assertEqual(board["series_sha256"],h)
+            self.assertEqual(board["entries"][1]["commit"],"c"*40)
+            self.assertIn("standard-preview-v1",render_html(board))
+            with self.assertRaises(ValueError):
+                build(ref,digest,"Reference",entries,series_path=policy)
+            with self.assertRaises(ValueError):
+                build(ref,digest,"Reference",entries,series_path=policy,series_sha256="0"*64)
+            data["approved_commits"]=["a"*40]
+            board=build(ref,digest,"Reference",entries,series_path=policy,series_sha256=write_policy())
+            self.assertEqual(len(board["excluded"]),1)
+            data["approved_commits"]=["a"*40,"c"*40]
+            data["lock_sha256"]="d"*64
+            with self.assertRaises(ValueError):
+                build(ref,digest,"Reference",entries,series_path=policy,series_sha256=write_policy())
+            data["lock_sha256"]="b"*64
+            data["reference_bundle_sha256"]="e"*64
+            with self.assertRaises(ValueError):
+                build(ref,digest,"Reference",entries,series_path=policy,series_sha256=write_policy())
