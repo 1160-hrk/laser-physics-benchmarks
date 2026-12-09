@@ -95,21 +95,21 @@ def gnlse_review():
     result=case.compute(case.prepare(p))
     checks=case.validate(result)
     steps=p["steps"]
-    coarse=split_reference(p,2*steps)
-    fine=split_reference(p,4*steps)
+    coarse=split_reference(p,4*steps)
+    fine=split_reference(p,8*steps)
     reference_change=relative_error(coarse,fine)
     agreement=relative_error(result[-1],fine)
     # The candidate is compared on the exact same discrete grid. Separately
     # sample the doubled-grid reference at the original grid coordinates.
     grid_p={**p,"n":2*p["n"]}
-    grid_fine=split_reference(grid_p,4*steps)
+    grid_fine=split_reference(grid_p,8*steps)
     grid_change=relative_error(fine,grid_fine[::2])
     tol=p["validation_tol"]
     # Keep the original candidate accuracy target. Require reference
     # self-refinement to consume no more than one quarter of that budget.
     passed=bool(checks["passed"] and agreement<=tol and reference_change<=tol/4)
     return {"id":"NL02","profile":"standard","n":p["n"],"steps":steps,
-            "independent_error":agreement,"reference_steps":[2*steps,4*steps],
+            "independent_error":agreement,"reference_steps":[4*steps,8*steps],
             "reference_refinement_error":reference_change,"reference_refinement_limit":tol/4,
             "doubled_grid_error_diagnostic":grid_change,"doubled_grid_n":grid_p["n"],
             "validation_tol":tol,"production_validator_passed":bool(checks["passed"]),
