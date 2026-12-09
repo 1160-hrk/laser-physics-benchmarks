@@ -36,6 +36,9 @@ scripts/review_laser.py
 scripts/review_kernels.py
 scripts/review_evidence.py
 scripts/staging_tls_check.py
+scripts/staging_browser_check.py
+docs/staging_browser.md
+.github/workflows/staging-browser.yml
 scripts/audit_compatibility.py
 scripts/preflight_ranking.py
 tests/test_ranking_preflight.py
