@@ -58,7 +58,9 @@ class WSGITests(unittest.TestCase):
         return status,json.loads(data),headers
 
     def test_https_host_framing_and_authentication(self):
-        self.assertEqual(self.request("GET","/v1/board")[0],401)
+        status,_,headers=self.request("GET","/v1/board")
+        self.assertEqual(status,401)
+        self.assertEqual(headers["Referrer-Policy"],"no-referrer")
         for overrides in ({"wsgi.url_scheme":"http","HTTP_X_FORWARDED_PROTO":"https"},
                           {"HTTP_HOST":"other.invalid"},{"SCRIPT_NAME":"/prefix"},
                           {"HTTP_ORIGIN":"https://bench.example.invalid"},
