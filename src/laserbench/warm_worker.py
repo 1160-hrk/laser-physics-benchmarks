@@ -2,6 +2,7 @@
 import argparse
 from contextlib import redirect_stdout
 import json
+import os
 import sys
 
 from .registry import get_case
@@ -30,7 +31,7 @@ def main():
         with threadpool_limits(limits=1):
             with redirect_stdout(sys.stderr):
                 warmup=_execute(get_case(a.case,a.profile),1,False,True)
-            emit({"event":"ready","warmup":warmup})
+            emit({"event":"ready","warmup":warmup,"compute_pid":os.getpid()})
             if warmup.get("status")!="passed":
                 return
             for line in sys.stdin:
