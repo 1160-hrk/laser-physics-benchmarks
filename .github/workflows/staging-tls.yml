@@ -24,8 +24,6 @@ jobs:
   chromium:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    env:
-      PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -42,4 +40,8 @@ jobs:
       - run: uv pip check --python .venv/bin/python
       - run: sudo apt-get update && sudo apt-get install -y libnss3-tools
       - run: .venv/bin/python -m playwright install --with-deps chromium
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
       - run: .venv/bin/python scripts/staging_browser_check.py
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
