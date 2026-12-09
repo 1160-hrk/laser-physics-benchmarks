@@ -3,6 +3,7 @@ import json
 from hashlib import sha256
 from pathlib import Path
 import sqlite3
+from contextlib import closing
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -94,7 +95,7 @@ class RankingStoreTests(unittest.TestCase):
             store.add(db,p,"Desktop")
             self.assertNotIn(b"UNTRUSTED_RAW_CONTENT",db.read_bytes())
             self.assertNotIn("UNTRUSTED_RAW_CONTENT",json.dumps(store.history(db)))
-            with sqlite3.connect(db) as conn:
+            with closing(sqlite3.connect(db)) as conn, conn:
                 conn.execute("UPDATE submissions SET data=data || ' '")
             with self.assertRaises(ValueError):
                 store.board(db)
