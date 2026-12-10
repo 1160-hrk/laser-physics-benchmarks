@@ -71,4 +71,6 @@ Initial proposed decisions (2026-12-08). Subject to maintainer review.
 
 | D040 | Retain verified backup generations without automatic deletion | Limit local generations and flag older candidates, preserve earlier snapshots on ordinary failure, require private off-host copies and explicit retention review. Systemd units are staging candidates, not installed or approved services. |
 
+| D041 | Opt-in unauthenticated lab ranking | Permit explicit open-lab HTTPS mode on the existing managed schema, with no remote deletion and no participant identity claims. Keep managed mode as default, retain ownership and score records, create disabled internal ownership only for new aliases, preserve consent and validation gates. Supersedes D031 and D033 only for the explicit open mode. Network exposure is a separate approval gate; see docs/open_lab_ranking.md. |
+
 Add new decisions with context, alternatives and consequences. Do not silently rewrite accepted historical decisions; supersede explicitly.

@@ -12,7 +12,7 @@ MAX_RESPONSE=16*1024*1024
 
 
 class Client:
-    def __init__(self,base,credential):
+    def __init__(self,base,credential=None):
         url=urlsplit(base)
         require(url.scheme in ("http","https") and url.hostname is not None
                 and not url.username and url.password is None
@@ -20,7 +20,8 @@ class Client:
                 "provide an HTTP(S) origin without credentials or path")
         require(url.scheme=="https" or url.hostname=="127.0.0.1",
                 "unencrypted HTTP is allowed only for IPv4 loopback")
-        require(isinstance(credential,str) and TOKEN.fullmatch(credential),"invalid credential")
+        require(credential is None or (isinstance(credential,str) and TOKEN.fullmatch(credential)),"invalid credential")
+        require(credential is not None or url.scheme=="https","anonymous access requires HTTPS")
         self.url=url
         self.credential=credential
 
@@ -31,7 +32,9 @@ class Client:
         else:
             conn=HTTPConnection(self.url.hostname,self.url.port,timeout=30)
         try:
-            headers={"Authorization":"Bearer "+self.credential,"Accept":"application/json"}
+            headers={"Accept":"application/json"}
+            if self.credential is not None:
+                headers["Authorization"]="Bearer "+self.credential
             if raw is not None:
                 headers["Content-Type"]=content_type
             conn.request(method,path,body=raw,headers=headers)

@@ -46,9 +46,9 @@ def fmt(value,places=1):
     return "—" if value is None else f"{value:,.{places}f}"
 
 
-def page(title,body,*,managed=False,csrf=None):
-    label="Managed preview" if managed else "Local preview"
-    footer="Authenticated ranking viewer." if managed else "Loopback dashboard."
+def page(title,body,*,managed=False,csrf=None,open_lab=False):
+    label="Open lab preview" if open_lab else "Managed preview" if managed else "Local preview"
+    footer="Unauthenticated lab ranking; administrator-only deletion." if open_lab else "Authenticated ranking viewer." if managed else "Loopback dashboard."
     logout=""
     if managed and csrf is not None:
         logout=("<form method='post' action='/logout' style='display:inline;margin-left:1rem'>"
@@ -74,7 +74,7 @@ def machine_link(alias):
     return "/machine?"+urlencode({"alias":alias})
 
 
-def dashboard(board,metric="core",allow_import=False,*,csrf=None):
+def dashboard(board,metric="core",allow_import=False,*,csrf=None,open_lab=False):
     require(metric in METRICS,"unknown ranking metric")
     rows=sorted(board["entries"],key=lambda r:(metric_value(r,metric) is None,
                   -(metric_value(r,metric) or 0),r["alias"].casefold()))
@@ -100,10 +100,10 @@ def dashboard(board,metric="core",allow_import=False,*,csrf=None):
         body+="</td></tr>"
     body+="</tbody></table></div><details><summary>Provenance and limitations</summary><p>Reference bundle: <code>"+e(board["reference_bundle_sha256"])+"</code><br>Series: "+e(board["series_id"] or "exact commit only")+"<br>Policy digest: <code>"+e(board["series_sha256"] or "not applicable")+"</code></p><ul>"
     body+="".join("<li>"+e(x)+"</li>" for x in board["limitations"])+"</ul></details>"
-    return page("Rankings",body,managed=csrf is not None,csrf=csrf)
+    return page("Rankings",body,managed=csrf is not None,csrf=csrf,open_lab=open_lab)
 
 
-def detail(board,alias,history,*,csrf=None):
+def detail(board,alias,history,*,csrf=None,open_lab=False):
     row=next((r for r in board["entries"] if r["alias"]==alias),None)
     if row is None:
         return None
@@ -130,7 +130,7 @@ def detail(board,alias,history,*,csrf=None):
             body+="<tr><td>"+e(h["imported_utc"])+("</td>" if h["bundle_sha256"]!=row["bundle_sha256"] else " · selected</td>")+"<td><code>"+e(h["commit"][:12])+"</code></td><td class='num'>"+e(fmt(h["core_index"]))+"</td><td class='num'>"+e(fmt(h["auto_index"]))+"</td><td><code>"+e(h["bundle_sha256"])+"</code></td></tr>"
         body+="</tbody></table></div>"
     body+="<p class='muted'>Native tuning recommendations and raw validation records remain in the original local benchmark reports.</p>"
-    return page(alias,body,managed=csrf is not None,csrf=csrf)
+    return page(alias,body,managed=csrf is not None,csrf=csrf,open_lab=open_lab)
 
 
 class LocalServer(HTTPServer):

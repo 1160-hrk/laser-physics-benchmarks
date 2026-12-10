@@ -113,6 +113,7 @@ def main(argv=None):
     api.add_argument("--port",type=int,default=8766)
     client=sub.add_parser("rank-client",help="explicitly access managed ranking API")
     client.add_argument("--server",required=True)
+    client.add_argument("--anonymous",action="store_true",help="use opt-in open lab HTTPS mode without credentials")
     co=client.add_subparsers(dest="client_operation",required=True)
     for name in ("aliases","board"):
         co.add_parser(name)
@@ -209,9 +210,11 @@ def main(argv=None):
         import zlib
         from .managed_client import Client,submit_interactive
         try:
-            with warnings.catch_warnings():
-                warnings.simplefilter("error",GetPassWarning)
-                credential=getpass("Participant credential: ")
+            credential=None
+            if not args.anonymous:
+                with warnings.catch_warnings():
+                    warnings.simplefilter("error",GetPassWarning)
+                    credential=getpass("Participant credential: ")
             client=Client(args.server,credential)
             op=args.client_operation
             if op=="aliases":
@@ -221,6 +224,8 @@ def main(argv=None):
             elif op=="history":
                 result=client.history(args.alias)
             elif op=="remove":
+                if args.anonymous:
+                    p.error("open lab deletion requires a local administrator")
                 if input("Type REMOVE to confirm deletion: ")!="REMOVE":
                     return 1
                 result=client.remove(args.digest)

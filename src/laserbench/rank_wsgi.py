@@ -16,6 +16,7 @@ from . import participant_store as members, ranking_store as store
 from .comparison import require
 from .managed_api import Pending, MAX_RESPONSE, dispatch_request
 from .rank_browser import Browser, ROUTES
+from .open_ranking import OpenBrowser, OpenPending, dispatch as dispatch_open
 
 HOST=re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?(?::[0-9]{1,5})?")
 WINDOW_SECONDS=60
@@ -32,13 +33,15 @@ def checked_host(host):
 
 
 class Application:
-    def __init__(self,db_path,host):
+    def __init__(self,db_path,host,*,mode="managed"):
         self.db_path=Path(db_path).resolve()
         self.host=checked_host(host)
         with store.database(self.db_path) as db:
             members.managed(db)
-        self.pending=Pending(self.db_path)
-        self.browser=Browser(self.db_path,self.host)
+        require(mode in ("managed","open-lab"),"unknown ranking access mode")
+        self.mode=mode
+        self.pending=OpenPending(self.db_path) if mode=="open-lab" else Pending(self.db_path)
+        self.browser=OpenBrowser(self.db_path,self.host) if mode=="open-lab" else Browser(self.db_path,self.host)
         self.lock=Lock()
         self.requests=deque()
 
@@ -121,6 +124,10 @@ class Application:
             # Browser cookies never authorize the bearer-only API.
             if "HTTP_ORIGIN" in environ or "HTTP_SEC_FETCH_SITE" in environ:
                 return respond(403,{"error":"HTTPS CLI API only"})
+            if self.mode=="open-lab":
+                status,result=dispatch_open(self.db_path,self.pending,method,
+                                            path+("?" + query if query else ""),read_body)
+                return respond(status,result)
             auth=environ.get("HTTP_AUTHORIZATION")
             status,result=dispatch_request(self.db_path,self.pending,method,
                                            path+("?" + query if query else ""),
@@ -130,9 +137,9 @@ class Application:
             self.lock.release()
 
 
-def create_app(db_path,host):
+def create_app(db_path,host,*,mode="managed"):
     """Create a single WSGI application with an explicit database and HTTPS Host."""
-    return Application(db_path,host)
+    return Application(db_path,host,mode=mode)
 
 
 def from_environment():
@@ -140,4 +147,4 @@ def from_environment():
     path=os.environ.get("LASERBENCH_RANKING_DB","")
     host=os.environ.get("LASERBENCH_RANKING_HOST","")
     require(path and Path(path).is_absolute(),"configure an absolute ranking database path")
-    return create_app(path,host)
+    return create_app(path,host,mode=os.environ.get("LASERBENCH_RANKING_MODE","managed"))
