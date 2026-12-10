@@ -30,3 +30,22 @@ No live service, production reference, distribution or network settings
 are changed in this stage. Next integrate the participant store with
 the existing HTTPS preview/confirm and browser views, then the launcher.
 V3 hardware calibration and review remain mandatory before initialization.
+
+## Participant HTTPS service
+
+Use the separate WSGI entry point laserbench.participant_wsgi:from_environment()
+with absolute LASERBENCH_PARTICIPANT_DB and configured
+LASERBENCH_PARTICIPANT_HOST. The single-process HTTPS ingress must be
+configured as for the existing staging service. Routes /, /machine and
+/compare are read-only; default ranking is overall, with category and
+individual metric choices. /v2/board, /v2/preview and /v2/confirm reuse
+bounded transport and explicit consent; the database contract prevents
+legacy or full adaptive data from being served as participant results.
+The pinned client must also check participant-ranking kind, commit,
+lock, series digest and reference digest before submission. Snapshot
+rendering supports both series. Machine guidance is derived from
+validated participant projections, not the full adaptive advisor.
+No new authentication or per-alias ownership is claimed for this
+isolated candidate service. Limit it to the reviewed lab network.
+No live service has been started; actual TLS and participant launcher
+integration remain to be verified.

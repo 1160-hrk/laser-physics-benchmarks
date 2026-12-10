@@ -17,8 +17,9 @@ MAX_PENDING = 4
 
 class Pending:
     """Caller must serialize requests; tickets are process-local, short lived."""
-    def __init__(self, path):
+    def __init__(self, path, *, backend=store):
         self.path = path
+        self.backend = backend
         self.items = {}
 
     def expire(self):
@@ -30,7 +31,7 @@ class Pending:
     def preview(self, raw, alias):
         self.expire()
         require(len(self.items) < MAX_PENDING, "preview capacity reached")
-        result = store.preview(self.path, raw, alias)
+        result = self.backend.preview(self.path, raw, alias)
         ticket = token_urlsafe(32)
         # Retain server-derived projection only, not the large raw upload.
         self.items[ticket] = (monotonic() + TTL, result)
@@ -42,7 +43,7 @@ class Pending:
                 "invalid ticket")
         item = self.items.pop(ticket, None)
         require(item is not None, "preview unavailable")
-        return store.confirm_checked(self.path, item[1])
+        return self.backend.confirm_checked(self.path, item[1])
 
 
 def dispatch(path, pending, method, target, read_body):
@@ -54,7 +55,7 @@ def dispatch(path, pending, method, target, read_body):
         q = parse_qs(url.query, keep_blank_values=True, strict_parsing=True, max_num_fields=1)
         if method == "GET" and url.path == "/v2/board":
             require(not q, "unexpected query")
-            result = store.board(path)
+            result = pending.backend.board(path)
         elif method == "POST" and url.path == "/v2/preview":
             require(set(q) == {"alias"} and len(q["alias"]) == 1, "invalid query")
             alias = checked_alias(q["alias"][0])

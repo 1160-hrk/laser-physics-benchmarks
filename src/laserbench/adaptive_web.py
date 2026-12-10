@@ -16,6 +16,19 @@ GROUPS = {
 }
 
 
+PARTICIPANT_GROUPS={"overall":"Overall", "core":"Scientific computing",
+                    "native":"Native parallel", "process":"Process throughput",
+                    "memory":"Memory bandwidth"}
+
+
+def is_participant(board):
+    return board.get("kind")=="participant-ranking"
+
+
+def group_labels(board):
+    return PARTICIPANT_GROUPS if is_participant(board) else GROUPS
+
+
 def e(value):
     return escape(str(value), quote=True)
 
@@ -24,14 +37,17 @@ def fmt(value):
     return "Unavailable" if value is None else f"{value:,.2f}"
 
 
-def page(title, body):
+def page(title, body, *, participant=False):
     return ("<!doctype html><html lang='en'><head><meta charset='utf-8'>"
             "<meta name='viewport' content='width=device-width, initial-scale=1'>"
             "<title>" + e(title) + " | LaserBench</title><style>" + STYLE +
-            "</style></head><body><header><a href='/'>LaserBench</a> "
-            "<small>Fresh adaptive series · provisional</small></header><main>" + body +
+            "</style></head><body><header><a href='/'>LaserBench</a> " +
+            ("<small>Participant series · provisional</small>" if participant else
+             "<small>Fresh adaptive series · provisional</small>") + "</header><main>" + body +
             "</main><footer>Self-reported measurements, not authenticated hardware scores. "
-            "Reference index = 1,000. Higher is faster. No overall aggregate.</footer></body></html>")
+            "Reference index = 1,000. Higher is faster. " +
+            ("Overall: equal weight for four complete categories." if participant else "No overall aggregate.") +
+            "</footer></body></html>")
 
 
 def link(path, **kwargs):
@@ -41,22 +57,24 @@ def link(path, **kwargs):
 def metric_options(board):
     ref = next(r for r in board["entries"] if r["reference"])
     out = {}
-    for group, label in GROUPS.items():
+    for group, label in group_labels(board).items():
         if group in ref["groups"]:
             out[group] = label
         for key in ref["metrics"]:
             prefix, ident = key.split("/", 1)
             if prefix == group:
-                out[key] = label + " · " + CASES.get(ident, "Triad" if ident == "triad" else ident)
+                ident_base,_,profile=ident.partition("-")
+                title=CASES.get(ident_base,"Triad" if group=="memory" or ident=="triad" else ident_base)
+                out[key]=label+" · "+title+(" / "+profile if profile and is_participant(board) else "")
     return out
 
 
 def index(row, key):
-    return row["groups"][key]["index"] if key in GROUPS else row["indices"][key]
+    return row["groups"][key]["index"] if key in row["groups"] else row["indices"][key]
 
 
 def metric_raw(row, key):
-    if key in GROUPS:
+    if key in row["groups"]:
         return "—"
     value = row["metrics"][key]["value"]
     unit = row["metrics"][key]["unit"]
@@ -98,7 +116,7 @@ def dashboard(board, metric="core"):
     for row, value in zip(rows, values):
         m = row["machine"]
         rank = "—" if value is None else 1 + sum(v is not None and v > value for v in values)
-        coverage = row["groups"][metric] if metric in GROUPS else {
+        coverage = row["groups"][metric] if metric in row["groups"] else {
             "valid": int(value is not None), "expected": 1}
         body += ("<tr><td>" + e(rank) + "</td><td><a href='" +
                  link("/machine", alias=row["alias"]) + "'>" + e(row["alias"]) +
@@ -122,7 +140,7 @@ def dashboard(board, metric="core"):
              e(board["series_sha256"]) + "</code></p><ul>" +
              "".join("<li>" + e(x) + "</li>" for x in board["limitations"]) +
              "</ul></details>")
-    return page("Rankings", body)
+    return page("Rankings", body,participant=is_participant(board))
 
 
 def find(board, alias):
@@ -144,7 +162,7 @@ def machine(board, alias):
             "</p><div class='scroll'><table><thead><tr><th>Metric</th><th>Measured value</th>"
             "<th>Selected parallelism</th><th>Index</th><th>Validation</th></tr></thead><tbody>")
     for key, label in metric_options(board).items():
-        if key in GROUPS:
+        if key in row["groups"]:
             g = row["groups"][key]
             detail = f"{g['valid']}/{g['expected']} comparable"
             parallel = "—"
@@ -157,8 +175,11 @@ def machine(board, alias):
                  e(parallel) + "</td><td>" + e(fmt(index(row, key))) +
                  "</td><td>" + e(detail) + "</td></tr>")
     body += "</tbody></table></div>" + compare_form(board)
-    body += render_section(build_guidance(row))
-    return page(alias, body)
+    if is_participant(board):
+        body += participant_guidance(row)
+    else:
+        body += render_section(build_guidance(row))
+    return page(alias, body,participant=is_participant(board))
 
 
 def compare(board, a, b):
@@ -176,4 +197,24 @@ def compare(board, a, b):
         body += ("<tr><td>" + e(label) + "</td><td>" + e(fmt(x)) +
                  "</td><td>" + e(fmt(y)) + "</td><td>" + e(ratio) + "</td></tr>")
     body += "</tbody></table></div>" + compare_form(board)
-    return page("Compare", body)
+    return page("Compare", body,participant=is_participant(board))
+
+
+def participant_guidance(row):
+    body=("<h2>Measured operating guidance</h2><p>Exact fixed workloads only. "
+          "Requested thread counts are not verified active thread counts. "
+          "Practical = smallest confirmed setting within 95% of best confirmed rate; "
+          "the near-best list is discrete, not a confidence interval.</p>"
+          "<div class='scroll'><table><thead><tr><th>Workload</th><th>Fastest</th>"
+          "<th>Practical</th><th>Near-best settings</th></tr></thead><tbody>")
+    for key,r in row["metrics"].items():
+        if key.startswith("core/"):
+            continue
+        choice=r.get("choice") or {}
+        valid=r["state"]=="valid" and bool(choice)
+        unit="processes" if key.startswith("process/") else "workers" if key.startswith("memory/") else "requested threads"
+        fast=str(choice["fastest"]["parallelism"])+" "+unit if valid else "Unavailable"
+        practical=str(choice["recommended"]["parallelism"])+" "+unit if valid else "Unavailable"
+        near=", ".join(str(n) for n in choice["near_best_settings"]) if valid else "—"
+        body+="<tr><td>"+e(key)+"</td><td>"+e(fast)+"</td><td>"+e(practical)+"</td><td>"+e(near)+"</td></tr>"
+    return body+"</tbody></table></div>"
