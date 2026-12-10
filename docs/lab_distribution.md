@@ -2,7 +2,9 @@
 
 The participant should not install Git, Python or uv manually. The administrator
 builds a platform-specific ZIP with the reviewed launcher, explicit local lab
-configuration, public TLS certificate, and vetted relocatable Git and uv tools.
+configuration, vetted relocatable Git and uv tools, and (legacy IP rehearsal
+only) a public TLS certificate. Preferred [standard TLS](standard_tls.md)
+packages use the default trusted CA configuration and include no leaf certificate.
 Participants extract the entire ZIP and double-click Start LaserBench.cmd
 (Windows x64) or Start LaserBench.command (macOS arm64/x64). Connect to the
 named laboratory network, enter a machine name, and type START after reviewing
@@ -28,7 +30,7 @@ builder from the reviewed checkout with its locked environment:
 The configuration is the administrator-provided JSON described in
 [guided measurement](lab_measure.md). The builder uses Git archive at the
 explicit launcher commit, never copies the working tree, and copies only
-the verified public certificate from the configuration. Keep the generated
+the verified public certificate if the legacy pinned mode is selected. Keep the generated
 ZIP and actual configuration in approved private lab storage, not public
 GitHub releases or CI artifacts.
 
