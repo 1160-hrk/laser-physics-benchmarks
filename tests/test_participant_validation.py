@@ -5,7 +5,7 @@ import unittest
 from zipfile import ZipFile
 
 from laserbench.participant_validation import pack,inspect,expected_plan,replay
-from laserbench.participant_pilot import PROTOCOL,BUDGET,CORE,NATIVE
+from laserbench.participant_pilot import PROTOCOL,BUDGET,CORE,NATIVE,CORE_REPEATS,NATIVE_REPEATS
 from laserbench.registry import get_case
 from laserbench.release_review import PACKAGE_PINS
 from laserbench.runner import save_json
@@ -32,11 +32,11 @@ def fixture(root):
                 "checks":[{"passed":True,"warmup":i==0} for i in range(r+1)]}
     folder=root/"core-QD01-standard"
     folder.mkdir()
-    save_json(serial(get_case("QD01","standard"),1,3),folder/"raw.json")
+    save_json(serial(get_case("QD01","standard"),1,CORE_REPEATS),folder/"raw.json")
     folder=root/"native-NM01-quick"
     folder.mkdir()
     for n in (1,2):
-        raw=serial(get_case("NM01","quick"),n,1)
+        raw=serial(get_case("NM01","quick"),n,NATIVE_REPEATS)
         save_json(raw,folder/f"screen-{n}-1.json")
         for i in range(1,4):
             save_json(raw,folder/f"confirm-{n}-{i}.json")
@@ -63,6 +63,25 @@ class ParticipantValidationTests(unittest.TestCase):
             self.assertIsNone(p["metrics"]["native/NM01-quick"]["value"])
             with self.assertRaises(ValueError):
                 inspect(out.read_bytes(),approved_commit="c"*40,approved_lock=LOCK)
+
+    def test_timeout_only_retry(self):
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp)/"run"
+            fixture(root)
+            folder=root/"core-QD01-standard"
+            import json
+            valid=json.loads((folder/"raw.json").read_text())
+            save_json(valid,folder/"retry.json")
+            save_json({**valid,"status":"timeout"},folder/"raw.json")
+            out=Path(tmp)/"retry.zip"
+            pack(root,out)
+            p=inspect(out.read_bytes(),approved_commit=COMMIT,approved_lock=LOCK)
+            self.assertEqual(p["metrics"]["core/QD01-standard"]["value"],2.)
+            save_json({**valid,"status":"invalid"},folder/"raw.json")
+            out=Path(tmp)/"invalid.zip"
+            pack(root,out)
+            p=inspect(out.read_bytes(),approved_commit=COMMIT,approved_lock=LOCK)
+            self.assertIsNone(p["metrics"]["core/QD01-standard"]["value"])
 
     def test_wrong_paths_and_legacy_archive(self):
         with TemporaryDirectory() as tmp:

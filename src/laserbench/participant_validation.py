@@ -9,13 +9,12 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 from .adaptive_validation import (read_archive, parse_json, checked_limit, safe_value,
     MAX_ARCHIVE, MAX_MEMBER, MAX_MEMBERS, MAX_EXPANDED, MAX_CPUS, COMMIT, HASH)
-from .adaptive_suite import serial_metric
 from .comparison import require, index_configs, identity, positive
 from .memory_capacity import PROFILES, bandwidth_metric
-from .native_capacity import trial_metric
 from .parallel import WORKER_HEADROOM
 from .participant_pilot import (PROTOCOL, CORE, NATIVE, BUDGET, CORE_SLOT, NATIVE_SLOT,
-    PROCESS_SLOT, MEMORY_SLOT, SCREEN_ACTIVE, CONFIRM_ACTIVE, REPEATS, grid, choose)
+    PROCESS_SLOT, MEMORY_SLOT, SCREEN_ACTIVE, CONFIRM_ACTIVE, REPEATS, grid, choose,
+    CORE_REPEATS, NATIVE_REPEATS, timed_metric, finalists_for, plan)
 from .process_evidence import metric as process_metric, PROCESS_PROTOCOL
 from .registry import get_case
 from .release_review import environment_review
@@ -23,20 +22,13 @@ from .release_review import environment_review
 CORE_NAMES=tuple(f"core-{i}-{p}" for i,p in CORE)
 SEARCH_NAMES=tuple(f"native-{i}-{p}" for i,p in NATIVE)+("process-QD02-quick","memory-standard")
 NAME=re.compile(r"manifest\.json|(?:"+"|".join(map(re.escape,CORE_NAMES))+
-    r")/raw\.json|(?:"+"|".join(map(re.escape,SEARCH_NAMES))+
+    r")/(?:raw|retry)\.json|(?:"+"|".join(map(re.escape,SEARCH_NAMES))+
     r")/(?:screen-[1-9][0-9]{0,3}-1|confirm-[1-9][0-9]{0,3}-[123])\.json")
 KIND="participant-metric-projection"
 
 
 def expected_plan():
-    n,it=PROFILES["standard"]
-    return {"core":[get_case(*c).metadata() for c in CORE],
-            "native":[get_case(*c).metadata() for c in NATIVE],
-            "process":get_case("QD02","quick").metadata(),
-            "memory":{"elements":n,"iterations":it},
-            "slots_s":{"core_each":CORE_SLOT,"native_each":NATIVE_SLOT,
-                       "process":PROCESS_SLOT,"memory":MEMORY_SLOT},
-            "process_screen_active_s":SCREEN_ACTIVE,"process_confirm_active_s":CONFIRM_ACTIVE}
+    return plan()
 
 
 def bounded_file(path,root):
@@ -79,7 +71,7 @@ def pack(root,output):
         f.write(raw)
 
 
-def replay(points,trial,higher):
+def replay(points,trial,higher,*,extra=True):
     screening=[]
     valid={}
     for n in points:
@@ -87,7 +79,7 @@ def replay(points,trial,higher):
         screening.append({"parallelism":n,"value":v})
         if v is not None:
             valid[n]=v
-    finalists=sorted(valid,key=lambda n:((-valid[n] if higher else valid[n]),n))[:2]
+    finalists=finalists_for(valid,higher,extra=extra)
     confirmed=[]
     for n in finalists:
         samples=[safe_value(trial(n,"confirm",i)) for i in range(1,REPEATS+1)]
@@ -144,9 +136,19 @@ def inspect(raw,*,approved_commit,approved_lock):
         return type(row.get("timeout_s")) is int and 1<=row["timeout_s"]<=cap
     def core(ident,profile):
         case=get_case(ident,profile)
-        row=files[f"core-{ident}-{profile}/raw.json"]
-        require(timeout(row,CORE_SLOT),"core timeout")
-        value,_=serial_metric(case,row)
+        prefix=f"core-{ident}-{profile}"
+        row=files[prefix+"/raw.json"]
+        first=(ident,profile)==CORE[0]
+        require(timeout(row,15 if first else CORE_SLOT),"core timeout")
+        if prefix+"/retry.json" in files:
+            require(first and row.get("status")=="timeout","unexpected retry")
+            require(row.get("case")==case.metadata() and row.get("requested_repeats")==CORE_REPEATS
+                    and row.get("requested_native_threads")==1 and row.get("requested_warmup") is True,
+                    "retry predecessor contract")
+            previous=row
+            row=files[prefix+"/retry.json"]
+            require(timeout(row,CORE_SLOT) and previous["timeout_s"]+row["timeout_s"]<=CORE_SLOT,"retry budget")
+        value,_=timed_metric(case,row,1,CORE_REPEATS)
         return {"value":value,"parallelism":1,"samples":row.get("times_s")}
     for ident,profile in CORE:
         metric(f"core/{ident}-{profile}","s",False,lambda i=ident,p=profile:core(i,p))
@@ -155,7 +157,7 @@ def inspect(raw,*,approved_commit,approved_lock):
         def trial(n,phase,i):
             row=get(f"native-{ident}-{profile}",n,phase,i)
             require(timeout(row,20),"native timeout")
-            value,_=trial_metric(case,row,n,phase)
+            value,_=timed_metric(case,row,n,NATIVE_REPEATS,native=True)
             return value
         return replay(grid(limit,physical),guarded(trial),False)
     for ident,profile in NATIVE:
@@ -185,7 +187,7 @@ def inspect(raw,*,approved_commit,approved_lock):
             if v is not None:
                 require(config["segments"][0]["admission"]["cpu_limit"]==limit,"process CPU scope")
             return v if actual==n else None
-        return replay(grid(admission["workers"],physical),guarded(trial),True)
+        return replay(grid(admission["workers"],physical),guarded(trial),True,extra=False)
     metric("process/QD02-quick","jobs/s",True,process)
     def memory():
         n,it=PROFILES["standard"]
