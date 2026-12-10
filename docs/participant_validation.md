@@ -13,7 +13,8 @@ existing compressed/member/expanded limits and digest/JSON checks.
 The inspector pins measurement commit, lock, environment, CPU scope,
 fixed catalog inputs and plan. Core medians, native and memory trials,
 and fixed QD02 process job evidence are checked; the complete grid and
-two strongest valid screen candidates are replayed, requiring three
+two strongest valid screen candidates (and the deterministic near-best
+smaller resource contender for native/memory) are replayed, requiring three
 independent confirmations. Summary scores and claimed winners are
 ignored. Missing/invalid measurements make that metric unavailable;
 diagnostic confirmations may still be retained. No partial metric is
@@ -21,7 +22,10 @@ rank eligible. Initial process memory admission remains self-reported
 and is checked for internal consistency. Clock authenticity, actual
 thread residency and correctness of reported errors are not proven.
 
-This preserves pilot-v2 timings, cases and selection policy. A report
+Pilot-v3 pins seven core repeats, three native repeats per launch,
+and timeout-only first-core retry evidence. The shared plan and finalist
+functions prevent local/replay policy divergence. Prior pilot versions
+are not accepted. A report
 from another reviewed measurement commit may be inspected explicitly
 provided it used the same protocol; never pool different commits in
 one ranking. Hardware calibration remains the gate before freezing a

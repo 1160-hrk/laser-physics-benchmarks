@@ -5,29 +5,77 @@ from pathlib import Path
 from statistics import median
 from time import perf_counter
 
-from .adaptive_suite import serial_metric
-from .comparison import positive
+from .comparison import positive, identity, single_metric
+from .measurement_policy import execution_issue,timing_issue
 from .cpu_scope import describe_cpu_scope
 from .environment import metadata
 from .memory_capacity import PROFILES, isolated_bandwidth, bandwidth_metric
-from .native_capacity import trial_metric
 from .parallel import admission, cpu_limit, run_parallel
 from .process_evidence import metric as process_metric
 from .registry import get_case
 from .runner import run_case, save_json
 
-PROTOCOL="participant-pilot-v2"
+PROTOCOL="participant-pilot-v3"
 CORE=(("QD01","standard"),("QD02","quick"),("QD03","quick"),
       ("NL02","quick"),("OP02","quick"),("LS03","quick"))
 NATIVE=(("NM01","quick"),("NM01","standard"),("NM02","standard"),("NM04","standard"))
-CORE_SLOT=15
-NATIVE_SLOT=65
-PROCESS_SLOT=150
-MEMORY_SLOT=65
+CORE_SLOT=25
+NATIVE_SLOT=60
+PROCESS_SLOT=140
+MEMORY_SLOT=55
+STARTUP_TIMEOUT=15
 BUDGET=600
+CORE_REPEATS=7
+NATIVE_REPEATS=3
 REPEATS=3
 SCREEN_ACTIVE=2
 CONFIRM_ACTIVE=4
+NEAR_SCREEN_RATE=.90
+PRACTICAL_RATE=.95
+
+
+def timed_metric(case,row,threads,repeats,*,native=False):
+    if (identity(row["case"])!=identity(case.metadata())
+            or type(row.get("requested_native_threads")) is not int
+            or row["requested_native_threads"]!=threads
+            or row.get("requested_repeats")!=repeats
+            or row.get("requested_warmup") is not True):
+        return None,"trial_contract_mismatch"
+    value,reason=single_metric(row)
+    if value is None:
+        return None,reason
+    issue=execution_issue(case,row,threads,native=native) or timing_issue(row)
+    return (None,issue) if issue else (value,None)
+
+
+def plan():
+    n,it=PROFILES["standard"]
+    return {"core":[get_case(*c).metadata() for c in CORE],
+            "native":[get_case(*c).metadata() for c in NATIVE],
+            "process":get_case("QD02","quick").metadata(),
+            "memory":{"elements":n,"iterations":it},
+            "slots_s":{"startup":STARTUP_TIMEOUT,"core_each":CORE_SLOT,"native_each":NATIVE_SLOT,
+                       "process":PROCESS_SLOT,"memory":MEMORY_SLOT},
+            "core_repeats":CORE_REPEATS,"native_repeats":NATIVE_REPEATS,
+            "confirmation_launches":REPEATS,"near_screen_rate":NEAR_SCREEN_RATE,
+            "practical_rate":PRACTICAL_RATE,
+            "process_screen_active_s":SCREEN_ACTIVE,"process_confirm_active_s":CONFIRM_ACTIVE}
+
+
+def within(value,best,higher,rate):
+    return value>=rate*best if higher else value<=best/rate
+
+
+def finalists_for(rates,higher,*,extra=True):
+    order=sorted(rates,key=lambda n:((-rates[n] if higher else rates[n]),n))
+    finalists=order[:2]
+    # One extra resource-saving contender near the strongest screen.
+    if extra and order:
+        near=[n for n in order[2:] if n<min(finalists) and
+              within(rates[n],rates[order[0]],higher,NEAR_SCREEN_RATE)]
+        if near:
+            finalists.append(min(near))
+    return finalists
 
 
 def grid(limit,physical):
@@ -37,7 +85,9 @@ def grid(limit,physical):
     points=[1,limit]
     if type(physical) is int and 1<=physical<=limit:
         points.append(physical)
-    points.extend([max(1,limit//2),min(2,limit)])
+    points.extend([max(1,limit//2),min(2,limit),min(4,limit)])
+    if limit>=32:
+        points.append(limit//4)
     return list(dict.fromkeys(points))
 
 
@@ -46,12 +96,12 @@ def choose(confirmed,higher):
         return None
     key=lambda r:((-r["value"] if higher else r["value"]),r["parallelism"])
     best=min(confirmed,key=key)
-    eligible=[r for r in confirmed if (r["value"]>=.95*best["value"] if higher
-                                      else r["value"]<=best["value"]/.95)]
-    return {"fastest":best,"recommended":min(eligible,key=lambda r:r["parallelism"])}
+    eligible=[r for r in confirmed if within(r["value"],best["value"],higher,PRACTICAL_RATE)]
+    return {"fastest":best,"recommended":min(eligible,key=lambda r:r["parallelism"]),
+            "near_best_settings":sorted(r["parallelism"] for r in eligible)}
 
 
-def search(points,run,*,higher,deadline,clock):
+def search(points,run,*,higher,deadline,clock,extra=True):
     start=clock()
     screen_deadline=start+max(0.,deadline-start)*.45
     records=[]
@@ -63,10 +113,7 @@ def search(points,run,*,higher,deadline,clock):
         records.append({"parallelism":n,"value":value})
         if positive(value):
             rates[n]=value
-    order=sorted(rates,key=lambda n:((-rates[n] if higher else rates[n]),n))
-    # Confirm the two strongest screens; a slow baseline must not displace
-    # another plausible capacity optimum. Baseline screening stays visible.
-    finalists=order[:2]
+    finalists=finalists_for(rates,higher,extra=extra)
     confirmed=[]
     samples={n:[] for n in finalists}
     failed=set()
@@ -104,7 +151,8 @@ def render(report):
             best=selection["fastest"]
             recommended=selection["recommended"]
             value=f'{best["value"]:.5g} {r["unit"]}'
-            setting=f'{best["parallelism"]} / {recommended["parallelism"]} {r["resource"]}'
+            near=", ".join(str(n) for n in selection["near_best_settings"])
+            setting=f'{best["parallelism"]} / {recommended["parallelism"]} {r["resource"]}; near best: {near}'
         elif positive(r.get("value")):
             value=f'{r["value"]:.5g} {r["unit"]}'
             setting="1 requested native thread"
@@ -147,13 +195,7 @@ def run_pilot(output_dir,*,serial=run_case,parallel=run_parallel,bandwidth=isola
             "environment":env,"cpu_scope":scope(),"cpu_limit":cpu,
             "lock_sha256":sha256(lock.read_bytes()).hexdigest() if lock.is_file() else None,
             "target_wall_s":BUDGET,"expected":len(CORE)+len(NATIVE)+2,
-            "plan":{"core":[get_case(*c).metadata() for c in CORE],
-                    "native":[get_case(*c).metadata() for c in NATIVE],
-                    "process":get_case("QD02","quick").metadata(),
-                    "memory":{"elements":PROFILES["standard"][0],"iterations":PROFILES["standard"][1]},
-                    "slots_s":{"core_each":CORE_SLOT,"native_each":NATIVE_SLOT,
-                               "process":PROCESS_SLOT,"memory":MEMORY_SLOT},
-                    "process_screen_active_s":SCREEN_ACTIVE,"process_confirm_active_s":CONFIRM_ACTIVE},
+            "plan":plan(),
             "metrics":{},"state":"running","valid":0}
     def checkpoint():
         report["wall_s"]=clock()-start
@@ -176,19 +218,29 @@ def run_pilot(output_dir,*,serial=run_case,parallel=run_parallel,bandwidth=isola
         report["metrics"][name]=row
         checkpoint()
     def core_action(case,folder,until):
-        raw=serial(case,repeats=3,threads=1,timeout=max(1,int(until-clock())),warmup=True)
+        # Give the first scientific worker a limited retry only for a
+        # startup/wall timeout. Never retry invalid physics or cherry-pick times.
+        first=case.id==CORE[0][0] and case.profile==CORE[0][1]
+        left=max(1,int(until-clock()))
+        raw=serial(case,repeats=CORE_REPEATS,threads=1,timeout=min(15,left) if first else left,warmup=True)
         save_json(raw,folder/"raw.json")
-        value,reason=serial_metric(case,raw)
-        return {"state":"complete" if positive(value) else "unavailable","value":value,"reason":reason}
+        retried=False
+        retry_timeout=min(CORE_SLOT-min(15,left),int(until-clock()))
+        if first and raw.get("status")=="timeout" and retry_timeout>=1:
+            raw=serial(case,repeats=CORE_REPEATS,threads=1,timeout=retry_timeout,warmup=True)
+            save_json(raw,folder/"retry.json")
+            retried=True
+        value,reason=timed_metric(case,raw,1,CORE_REPEATS)
+        return {"state":"complete" if positive(value) else "unavailable","value":value,
+                "reason":reason,"retried":retried}
     def native_action(case,folder,until):
         def run(n,phase,i,deadline):
             left=int(deadline-clock())
             if left<1:
                 return None
-            raw=serial(case,repeats=1,threads=n,timeout=min(20,left),warmup=True)
+            raw=serial(case,repeats=NATIVE_REPEATS,threads=n,timeout=min(20,left),warmup=True)
             save_json(raw,folder/f"{phase}-{n}-{i}.json")
-            # These Quick/Standard cases use one timed repeat per fresh worker.
-            value,_=trial_metric(case,raw,n,phase)
+            value,_=timed_metric(case,raw,n,NATIVE_REPEATS,native=True)
             return value
         return search_row(search(grid(cpu,physical),run,higher=False,deadline=until,clock=clock))
     def process_action(folder,until):
@@ -210,7 +262,7 @@ def run_pilot(output_dir,*,serial=run_case,parallel=run_parallel,bandwidth=isola
                 raise KeyboardInterrupt
             value,actual,_=process_metric(raw,row)
             return value if actual==n else None
-        return {**search_row(search(grid(limit,physical),run,higher=True,deadline=until,clock=clock)),
+        return {**search_row(search(grid(limit,physical),run,higher=True,deadline=until,clock=clock,extra=False)),
                 "initial_admission":resources}
     def memory_action(folder,until):
         n,it=PROFILES["standard"]
@@ -224,6 +276,14 @@ def run_pilot(output_dir,*,serial=run_case,parallel=run_parallel,bandwidth=isola
         return search_row(search(grid(cpu,physical),run,higher=True,deadline=until,clock=clock))
     checkpoint()
     try:
+        # Untimed numerical startup probe (within total wall budget); do
+        # not treat a failed probe as a score or suppress subsequent metrics.
+        print("Participant calibration: numerical startup check",flush=True)
+        warm=serial(get_case("QD01","quick"),repeats=1,threads=1,
+                    timeout=STARTUP_TIMEOUT,warmup=False)
+        save_json(warm,root/"startup.json")
+        report["startup_status"]=warm.get("status")
+        checkpoint()
         # Measure core and process capacity first; reserve separate slots for
         # each native size and memory. No new stage gets a fresh global budget.
         for ident,profile in CORE:
