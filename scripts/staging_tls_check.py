@@ -246,6 +246,16 @@ def main():
                 require(request(port,context,"GET","/machine?alias=Candidate")[0]==200,
                         "anonymous detail failed")
                 require(anonymous.board()["submission_count"]==1,"existing registration lost")
+                guarded=Client("https://"+host,context=context,source_networks=["127.0.0.1/32"])
+                require(guarded.board()["submission_count"]==1,"allowed source rejected")
+                try:
+                    Client("https://"+host,context=context,
+                           source_networks=["192.0.2.0/24"]).board()
+                except ValueError as exc:
+                    require("authorized lab network" in str(exc),"unexpected source rejection")
+                else:
+                    raise RuntimeError("disallowed source accepted")
+
                 require(request(port,context,"GET","/v1/board",headers={"Host":"wrong.invalid"})[0]==403,
                         "wrong Host accepted in open mode")
                 require(request(port,context,"POST","/v1/preview?alias=NewMachine",b"x",
