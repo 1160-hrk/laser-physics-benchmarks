@@ -62,6 +62,11 @@ def main(argv=None):
     inspect.add_argument("--commit", required=True)
     inspect.add_argument("--lock-sha256", required=True)
     inspect.add_argument("--output", type=Path, required=True)
+    advise = sub.add_parser("adaptive-guidance", help="derive local compute recommendations from a verified archive")
+    advise.add_argument("archive", type=Path)
+    advise.add_argument("--commit", required=True)
+    advise.add_argument("--lock-sha256", required=True)
+    advise.add_argument("--output", type=Path, required=True)
     fresh = sub.add_parser("adaptive-rank", help="administer a separate fresh-series ranking")
     from .adaptive_store import DEFAULT_DB as ADAPTIVE_DB
     fresh.add_argument("--db", type=Path, default=ADAPTIVE_DB)
@@ -395,7 +400,7 @@ def main(argv=None):
         except (ValueError, TypeError, KeyError, OSError, sqlite3.Error, BadZipFile,
                 OverflowError, RecursionError, zlib.error) as exc:
             p.error(str(exc))
-    if args.command in ("adaptive-pack", "adaptive-inspect"):
+    if args.command in ("adaptive-pack", "adaptive-inspect", "adaptive-guidance"):
         from .adaptive_validation import pack_directory, inspect_archive, MAX_ARCHIVE
         from zipfile import BadZipFile
         import zlib
@@ -407,7 +412,13 @@ def main(argv=None):
                     raw = stream.read(MAX_ARCHIVE + 1)
                 result = inspect_archive(raw, approved_commit=args.commit,
                                          approved_lock=args.lock_sha256)
-                save_json(result, args.output)
+                if args.command == "adaptive-guidance":
+                    from .workload_guidance import build_guidance, render_guidance
+                    report = build_guidance(result)
+                    with args.output.open("x",encoding="utf-8") as stream:
+                        stream.write(render_guidance(report))
+                else:
+                    save_json(result, args.output)
                 print(f"Valid metrics: {result['valid']}/{result['expected']}")
                 return 0 if result["valid"] else 1
             return 0

@@ -4,6 +4,7 @@ from urllib.parse import urlencode
 
 from .comparison import require
 from .local_web import STYLE, CASES
+from .workload_guidance import build_guidance, render_section
 
 GROUPS = {
     "core": "Single-thread core",
@@ -156,6 +157,7 @@ def machine(board, alias):
                  e(parallel) + "</td><td>" + e(fmt(index(row, key))) +
                  "</td><td>" + e(detail) + "</td></tr>")
     body += "</tbody></table></div>" + compare_form(board)
+    body += render_section(build_guidance(row))
     return page(alias, body)
 
 

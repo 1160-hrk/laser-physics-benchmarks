@@ -65,6 +65,7 @@ class AdaptiveWSGITests(unittest.TestCase):
             self.assertIn("Machine", data)
             self.assertIn("text/html", headers["Content-Type"])
             self.assertIn("frame-ancestors", headers["Content-Security-Policy"])
+        self.assertIn("Workload-specific operating guidance", self.request("GET", "/machine", "alias=Machine")[1])
         self.assertIn("Not ranked", self.request("GET", "/")[1])
         self.assertEqual(self.request("GET", "/machine", "alias=Missing")[0], 404)
         self.assertEqual(self.request("GET", "/compare", "a=Missing&b=Machine")[0], 404)

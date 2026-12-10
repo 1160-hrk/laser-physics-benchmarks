@@ -22,6 +22,7 @@ from laserbench.adaptive_client import AdaptiveClient, check_board as check_adap
 from laserbench.adaptive_snapshot import render_snapshot as render_adaptive_snapshot
 from laserbench.adaptive_validation import MAX_ARCHIVE
 from laserbench.adaptive_store import project as adaptive_project
+from laserbench.workload_guidance import build_guidance, render_guidance
 
 SHA=re.compile(r"[0-9a-f]{64}")
 COMMIT=re.compile(r"[0-9a-f]{40}")
@@ -199,6 +200,14 @@ def workflow(cfg,client,root,*,alias=None,ask=input,prepare=prepare_checkout,
         local=adaptive_project(raw,cfg["measurement_commit"],cfg["lock_sha256"])
         require(local["valid"]>0,"no valid adaptive metrics; local results retained")
         print(f"Locally valid metrics: {local['valid']}/{local['expected']}")
+        try:
+            report = build_guidance(local)
+            out = archive.parent/"workload-guidance.html"
+            with out.open("x",encoding="utf-8") as f:
+                f.write(render_guidance(report))
+            print("Local compute recommendations: "+str(out),flush=True)
+        except (ValueError,OSError,KeyError,TypeError) as exc:
+            print("Local guidance unavailable: "+type(exc).__name__,file=sys.stderr)
     else:
         local=inspect_bundle_bytes(raw,alias)
     require(local["commit"]==cfg["measurement_commit"] and local["lock_sha256"]==cfg["lock_sha256"],
