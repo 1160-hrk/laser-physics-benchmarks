@@ -62,6 +62,14 @@ def main(argv=None):
     inspect.add_argument("--commit", required=True)
     inspect.add_argument("--lock-sha256", required=True)
     inspect.add_argument("--output", type=Path, required=True)
+    tdse = sub.add_parser("tdse-methods",help="local unscored equal-accuracy TDSE method comparison")
+    tdse.add_argument("--n",type=int,required=True)
+    tdse.add_argument("--bandwidth",type=float,default=60.)
+    tdse.add_argument("--duration",type=float,default=40.)
+    tdse.add_argument("--threads",type=int,default=1)
+    tdse.add_argument("--timeout",type=int,default=300)
+    tdse.add_argument("--methods",nargs="+",choices=("dop853-csr","dop853-dense","dop853-stencil","radau-csc","radau-dense"))
+    tdse.add_argument("--output-dir",type=Path,required=True)
     forecast = sub.add_parser("custom-forecast",help="local unscored homogeneous batch completion forecast")
     forecast.add_argument("--case",choices=("NM01","NM02","NM04"),required=True)
     forecast.add_argument("--n",type=int,required=True)
@@ -445,6 +453,18 @@ def main(argv=None):
         except (ValueError, OSError, TypeError, KeyError, BadZipFile,
                 OverflowError, RecursionError, zlib.error) as exc:
             p.error(str(exc))
+    if args.command=="tdse-methods":
+        from .tdse_tuning import compare_tdse,METHODS
+        try:
+            result=compare_tdse(args.n,args.bandwidth,args.duration,args.output_dir,
+                        threads=args.threads,timeout=args.timeout,methods=tuple(args.methods or METHODS))
+        except (ValueError,OSError) as exc:
+            p.error(str(exc))
+        if result["recommendation"]:
+            for label,r in result["recommendation"].items():
+                print(f"{label}: {r['method']}; max state error {r['max_state_l2_error']:.3g}")
+        print(f"Local TDSE method report: {args.output_dir / 'tdse-methods.json'}")
+        return 130 if result["state"]=="interrupted" else 0 if result["state"] in ("completed","partial") else 1
     if args.command=="custom-forecast":
         from .custom_tuning import custom_case
         from .batch_forecast import tune_forecast

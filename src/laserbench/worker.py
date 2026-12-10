@@ -138,12 +138,23 @@ def main():
     p.add_argument("--variant", type=int)
     p.add_argument("--custom-n",type=int)
     p.add_argument("--custom-side",type=int)
+    p.add_argument("--tdse-bandwidth",type=float)
+    p.add_argument("--tdse-duration",type=float)
+    p.add_argument("--tdse-method")
     p.add_argument("--chemistry-diagnostic",action="store_true")
     p.add_argument("--diagnostic-memory-mb",type=int)
     a = p.parse_args()
     try:
         with redirect_stdout(sys.stderr):
-            if a.profile=="custom":
+            tdse_options=(a.tdse_bandwidth,a.tdse_duration,a.tdse_method)
+            if a.profile!="custom-tdse" and any(x is not None for x in tdse_options):
+                raise ValueError("TDSE options require custom-tdse profile")
+            if a.profile=="custom-tdse":
+                from .tdse_tuning import tdse_case
+                if a.case!="QD01" or a.variant is not None or a.chemistry_diagnostic or a.diagnostic_memory_mb is not None or a.custom_side is not None:
+                    raise ValueError("incompatible custom TDSE worker options")
+                case=tdse_case(a.custom_n,a.tdse_bandwidth,a.tdse_duration,a.tdse_method)
+            elif a.profile=="custom":
                 from .custom_tuning import custom_case
                 if a.variant is not None or a.chemistry_diagnostic or a.diagnostic_memory_mb is not None:
                     raise ValueError("incompatible custom worker options")
