@@ -169,12 +169,21 @@ ADAPTIVE_SOURCE = (
 )
 
 
+PARTICIPANT_SOURCE=("src/laserbench/participant_pilot.py","src/laserbench/participant_validation.py",
+                    "src/laserbench/participant_ranking_store.py","src/laserbench/participant_client.py")
+
+
 def check_adaptive_source(cfg, files):
     if "reference_archive_sha256" in cfg:
         require(all(p in files for p in ADAPTIVE_SOURCE), "adaptive launcher source incomplete")
+    if cfg.get("ranking_kind")=="participant-ranking":
+        require(all(p in files for p in PARTICIPANT_SOURCE),"participant launcher source incomplete")
 
 
 def adaptive_script(cfg, script):
+    if cfg.get("ranking_kind")=="participant-ranking":
+        return script.replace("Allow about 10 minutes for measurement, plus first-time setup.",
+                              "Target about 10 minutes for measurement, plus first-time setup.")
     if "reference_archive_sha256" in cfg:
         return script.replace("Allow about 10 minutes for measurement, plus first-time setup.",
                               "Adaptive measurement duration varies; no fixed estimate yet.")
@@ -182,6 +191,8 @@ def adaptive_script(cfg, script):
 
 
 def measurement_note(cfg):
+    if cfg.get("ranking_kind")=="participant-ranking":
+        return "Target about 10 minutes, plus setup; actual duration and coverage depend on hardware."
     return ("Adaptive measurement duration depends on the hardware; no fixed estimate yet."
             if "reference_archive_sha256" in cfg else
             "Allow about 10 minutes, plus first-time setup; slower computers may take longer.")
@@ -240,18 +251,29 @@ def build(config,tools_zip,tools_sha256,target,commit,output,*,root=ROOT,source_
                         require(view_script!=script,"ranking viewer command missing")
                         add_bytes(out,prefix+view_name,view_script.replace("\n","\r\n").encode()
                                   if target.startswith("windows") else view_script.encode(),executable=True)
+                        participant=cfg.get("ranking_kind")=="participant-ranking"
+                        retry_note=""
+                        if participant:
+                            retry_name=name.replace("Start LaserBench","Register Saved Results")
+                            retry_script=script.replace("scripts/lab_measure.py --config",
+                                                        "scripts/lab_measure.py --register-saved --config")
+                            require(retry_script!=script,"saved result launcher command missing")
+                            add_bytes(out,prefix+retry_name,retry_script.replace("\n","\r\n").encode()
+                                      if target.startswith("windows") else retry_script.encode(),executable=True)
+                            retry_note=("Review local results, then type REGISTER only if you consent.\n"
+                                        "If offline or registration fails, double-click "+retry_name+" later.\n")
                         add_bytes(out,prefix+"READ ME.txt",(
                             "Extract the entire ZIP. Connect to the named lab network.\n"
                             "Double-click "+name+". Enter a machine name and START.\n"+
                             measurement_note(cfg)+"\n"+
-                            "Plug in and keep the computer awake. Results stay local and are registered after validation.\n"
+                            "Plug in and keep the computer awake. Results stay local before registration.\n"+retry_note+
                             "Double-click "+view_name+" to refresh rankings without running a measurement.\n"
                             "Ranking opens as a local HTML snapshot; no browser certificate installation.\n"
                             "Do not bypass OS security warnings. Contact the administrator if launch fails.\n").encode())
                         add_bytes(out,prefix+"distribution.json",json.dumps({
                             "schema_version":1,"target":target,"launcher_commit":commit,
                             "measurement_commit":cfg["measurement_commit"],"tools_sha256":tools_sha256,
-                            "protocol":"adaptive-v2" if "reference_archive_sha256" in cfg else "legacy-v1",
+                            "protocol":"participant-v3" if participant else "adaptive-v2" if "reference_archive_sha256" in cfg else "legacy-v1",
                             "certificate_sha256":cfg["certificate_sha256"]},indent=2).encode())
             except BaseException:
                 if created:

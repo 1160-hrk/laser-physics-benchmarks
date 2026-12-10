@@ -49,3 +49,23 @@ No new authentication or per-alias ownership is claimed for this
 isolated candidate service. Limit it to the reviewed lab network.
 No live service has been started; actual TLS and participant launcher
 integration remain to be verified.
+
+## Participant distribution
+
+Administrator uses prepare_lab_config.py --participant to pin the short
+series and the public certificate, then the existing platform-specific
+build_lab_distribution.py with reviewed source and tools digests.
+The package has Start LaserBench, View Rankings, and Register Saved
+Results launchers. Start measures locally after START and opens the
+local result HTML; registration requires a separate REGISTER response.
+No server connection is required for the measurement itself (first-time
+checkout and dependency provisioning may need Internet). Local replay
+and pinned server identity are checked before upload. A failed or
+skipped registration retains a local descriptor and raw archive; the
+saved-result launcher selects it and retries without a new measurement.
+No automatic upload. A confirmed duplicate is treated idempotently.
+Existing legacy/adaptive configurations and launchers remain unchanged.
+The short-series distribution has not yet been built with real tools or
+verified on clean physical macOS/Windows computers. OS trust policies,
+first-run provisioning time and actual lab-network acceptance remain
+release gates. No private configuration or live reference is committed.

@@ -23,6 +23,8 @@ from laserbench.adaptive_snapshot import render_snapshot as render_adaptive_snap
 from laserbench.adaptive_validation import MAX_ARCHIVE
 from laserbench.adaptive_store import project as adaptive_project
 from laserbench.workload_guidance import build_guidance, render_guidance
+from laserbench.participant_client import ParticipantClient, check_board as check_participant_board
+from laserbench.participant_ranking_store import project as participant_project
 
 SHA=re.compile(r"[0-9a-f]{64}")
 COMMIT=re.compile(r"[0-9a-f]{40}")
@@ -31,6 +33,13 @@ FIELDS={"server","certificate","certificate_sha256","network_name","source_netwo
 
 
 ADAPTIVE_FIELDS=(FIELDS-{"reference_bundle_sha256"})|{"reference_archive_sha256"}
+
+
+PARTICIPANT_FIELDS=ADAPTIVE_FIELDS|{"ranking_kind"}
+
+
+def participant(cfg):
+    return cfg.get("ranking_kind")=="participant-ranking"
 
 
 def adaptive(cfg):
@@ -47,7 +56,8 @@ def load_config(path):
 
 
 def configured_client(cfg,base):
-    require(isinstance(cfg,dict) and set(cfg) in (FIELDS,ADAPTIVE_FIELDS),"invalid administrator configuration")
+    require(isinstance(cfg,dict) and set(cfg) in (FIELDS,ADAPTIVE_FIELDS,PARTICIPANT_FIELDS)
+            and ("ranking_kind" not in cfg or participant(cfg)),"invalid administrator configuration")
     reference_key="reference_archive_sha256" if adaptive(cfg) else "reference_bundle_sha256"
     for key in ("certificate_sha256","lock_sha256",reference_key,"series_sha256"):
         require(isinstance(cfg[key],str) and SHA.fullmatch(cfg[key]),"invalid configured digest")
@@ -78,11 +88,13 @@ def configured_client(cfg,base):
             "certificate digest mismatch")
     context=ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     context.load_verify_locations(cadata=pem.decode("ascii"))
-    client_class=AdaptiveClient if adaptive(cfg) else Client
+    client_class=ParticipantClient if participant(cfg) else AdaptiveClient if adaptive(cfg) else Client
     return client_class(cfg["server"],context=context,source_networks=nets)
 
 
 def check_board(board,cfg):
+    if participant(cfg):
+        return check_participant_board(board,cfg)
     if adaptive(cfg):
         return check_adaptive_board(board,cfg)
     require(board.get("kind")=="leaderboard-preview" and board.get("policy_version")==2
@@ -150,6 +162,13 @@ def prepare_checkout(cfg,root,run=run_command):
 
 
 def measure(cfg,checkout,directory,run=run_command):
+    if participant(cfg):
+        run(["uv","run","--locked","--python","3.12","laserbench","participant-pilot",
+             "--output-dir",str(directory)],checkout)
+        archive=directory/"participant.zip"
+        run(["uv","run","--locked","--python","3.12","laserbench","participant-pack",
+             str(directory),"--output",str(archive)],checkout)
+        return archive
     if adaptive(cfg):
         run(["uv","run","--locked","--python","3.12","laserbench","adaptive-benchmark",
              "--output-dir",str(directory)],checkout)
@@ -164,6 +183,9 @@ def measure(cfg,checkout,directory,run=run_command):
 
 def workflow(cfg,client,root,*,alias=None,ask=input,prepare=prepare_checkout,
              execute=measure,open_browser=webbrowser.open):
+    if participant(cfg):
+        return participant_workflow(cfg,client,root,alias=alias,ask=ask,prepare=prepare,
+                                    execute=execute,open_browser=open_browser)
     print("Connect to "+cfg["network_name"]+" before starting.",flush=True)
     check_board(client.board(),cfg)
     print("Verified TLS connection via an allowed source network.",flush=True)
@@ -236,15 +258,129 @@ def workflow(cfg,client,root,*,alias=None,ask=input,prepare=prepare_checkout,
     return 0
 
 
+def participant_local(cfg,archive):
+    with archive.open("rb") as stream:
+        raw=stream.read(MAX_ARCHIVE+1)
+    local=participant_project(raw,cfg["measurement_commit"],cfg["lock_sha256"])
+    require(local["valid"]>0,"no valid participant metrics; local results retained")
+    return raw,local
+
+
+def open_local(path,open_browser):
+    print("Local results: "+str(path),flush=True)
+    try:
+        if path.is_file():
+            open_browser(path.resolve().as_uri())
+    except (OSError,webbrowser.Error):
+        print("Open the local HTML file manually.")
+
+
+def participant_register(cfg,client,root,archive,alias,*,ask,open_browser):
+    # The local archive is independently replayed before any transfer.
+    raw,local=participant_local(cfg,archive)
+    print(f"Valid metrics: {local['valid']}/{local['expected']}")
+    print("Registration sends the result ZIP (hardware/software metadata and timings)")
+    print("to the configured lab server. No upload until you explicitly agree.")
+    if ask("Type REGISTER to submit, or Enter to keep results local: ")!="REGISTER":
+        return 0
+    check_board(client.board(),cfg)
+    preview=client.preview(raw,alias)
+    require(preview.get("projection")==local and preview.get("alias")==alias
+            and preview.get("series_sha256")==cfg["series_sha256"]
+            and preview.get("comparison",{}).get("reference_archive_sha256")==cfg["reference_archive_sha256"],
+            "server preview differs from local result or approved series")
+    result=client.confirm(preview["ticket"])
+    require(type(result.get("added")) is bool and result.get("alias")==alias
+            and result.get("archive_sha256")==local["archive_sha256"],
+            "unexpected registration response; check ranking before retrying")
+    receipt={"alias":alias,"archive_sha256":local["archive_sha256"],"series_sha256":cfg["series_sha256"]}
+    # Registration is committed even if saving the receipt fails.
+    print("Registered." if result["added"] else "Already registered (duplicate).")
+    try:
+        (archive.parent/"registered.json").write_text(json.dumps(receipt),encoding="utf-8")
+        show_ranking(cfg,client,root,open_browser=open_browser)
+    except Exception as exc:
+        print("Registration completed; receipt or ranking display unavailable: "+str(exc),file=sys.stderr)
+        print("Use View Rankings without repeating measurement.",file=sys.stderr)
+    return 0
+
+
+def participant_workflow(cfg,client,root,*,alias=None,ask=input,prepare=prepare_checkout,
+                         execute=measure,open_browser=webbrowser.open):
+    alias=checked_alias(alias if alias is not None else ask("Machine name (no personal information): ").strip())
+    print("Short scientific benchmark: target about 10 minutes, plus first-time setup.")
+    print("Plug in, keep the computer awake and close heavy applications.")
+    print("Results are local first. Registration is optional after reviewing them.")
+    if ask("Type START to measure, or Enter to cancel: ")!="START":
+        return 0
+    checkout=prepare(cfg,root)
+    runs=Path(root).resolve()/"participant-runs"
+    runs.mkdir(parents=True,exist_ok=True)
+    directory=runs/("lab-"+datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S-%fZ"))
+    archive=execute(cfg,checkout,directory)
+    open_local(archive.parent/"results.html",open_browser)
+    # Retain a small local retry descriptor, never transmitted to the server.
+    record={"alias":alias,"series_sha256":cfg["series_sha256"]}
+    (archive.parent/"pending.json").write_text(json.dumps(record),encoding="utf-8")
+    try:
+        return participant_register(cfg,client,root,archive,alias,ask=ask,open_browser=open_browser)
+    except (OSError,ValueError,RuntimeError,KeyError,TypeError) as exc:
+        print("Registration unavailable: "+str(exc),file=sys.stderr)
+        print("Local results retained. Use Register Saved Results to retry without remeasurement.",file=sys.stderr)
+        return 2
+
+
+def retry_participant(cfg,client,root,*,ask=input,open_browser=webbrowser.open):
+    require(participant(cfg),"saved-result registration requires participant configuration")
+    runs=Path(root).resolve()/"participant-runs"
+    candidates=[]
+    if runs.is_dir():
+        for directory in sorted(runs.glob("lab-*"),reverse=True):
+            archive=directory/"participant.zip"
+            pending=directory/"pending.json"
+            if (directory.is_symlink() or archive.is_symlink() or pending.is_symlink()
+                    or not archive.is_file() or not pending.is_file()
+                    or (directory/"registered.json").exists()):
+                continue
+            try:
+                with pending.open("rb") as f:
+                    raw=f.read(4097)
+                require(len(raw)<=4096,"invalid retry descriptor")
+                obj=json.loads(raw)
+                require(obj["series_sha256"]==cfg["series_sha256"],"different series")
+                alias=checked_alias(obj["alias"])
+            except (OSError,ValueError,KeyError,TypeError):
+                continue
+            candidates.append((archive,alias))
+    if not candidates:
+        print("No unregistered saved results for this series.")
+        return 0
+    for i,(archive,alias) in enumerate(candidates,1):
+        print(f"{i}. {alias} — {archive.parent.name}")
+    answer=ask("Choose a saved result number, or Enter to cancel: ").strip()
+    if not answer:
+        return 0
+    require(answer.isascii() and answer.isdecimal() and len(answer)<=8
+            and 1<=int(answer)<=len(candidates),"invalid selection")
+    archive,alias=candidates[int(answer)-1]
+    open_local(archive.parent/"results.html",open_browser)
+    return participant_register(cfg,client,root,archive,alias,ask=ask,open_browser=open_browser)
+
+
 def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--config",type=Path,required=True,help="trusted administrator-supplied configuration")
     p.add_argument("--workspace",type=Path,default=Path.home()/".laserbench-lab")
     p.add_argument("--alias")
-    p.add_argument("--ranking-only",action="store_true",help="view a fresh verified ranking without measuring")
+    mode=p.add_mutually_exclusive_group()
+    mode.add_argument("--ranking-only",action="store_true",help="view a fresh verified ranking without measuring")
+    mode.add_argument("--register-saved",action="store_true",help="register an existing participant result without remeasurement")
     args=p.parse_args(argv)
     try:
         cfg,client=load_config(args.config)
+        if args.register_saved:
+            require(args.alias is None,"saved results retain their original alias")
+            return retry_participant(cfg,client,args.workspace)
         if args.ranking_only:
             require(args.alias is None,"--alias is not needed for ranking viewing")
             print("Connect to "+cfg["network_name"]+" before viewing rankings.",flush=True)

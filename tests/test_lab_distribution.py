@@ -102,6 +102,16 @@ class DistributionTests(unittest.TestCase):
             self.assertIn(b"duration varies",script)
             self.assertEqual(json.loads(archive.read("LaserBench/distribution.json"))["protocol"],"adaptive-v2")
 
+    def test_participant_package(self):
+        self.cfg.update(reference_archive_sha256="c"*64,ranking_kind="participant-ranking")
+        names=("src/laserbench/__init__.py","scripts/lab_measure.py","pyproject.toml","uv.lock",
+               "README.md","LICENSE",*dist.ADAPTIVE_SOURCE,*dist.PARTICIPANT_SOURCE)
+        self.package(source=zipped([file(n) for n in names]))
+        with ZipFile(self.out) as archive:
+            self.assertIn(b"--register-saved --config",archive.read("LaserBench/Register Saved Results.cmd"))
+            self.assertIn(b"REGISTER",archive.read("LaserBench/READ ME.txt"))
+            self.assertEqual(json.loads(archive.read("LaserBench/distribution.json"))["protocol"],"participant-v3")
+
     def test_mac_executable_modes(self):
         self.package("macos-arm64")
         with ZipFile(self.out) as archive:
