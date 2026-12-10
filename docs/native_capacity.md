@@ -1,11 +1,11 @@
-# Native-thread capacity candidate: revision 2
+# Native-thread capacity candidate: revision 3
 
 The local unscored command measures NM01 complex GEMM, NM02 Hermitian
 eigendecomposition and NM04 FFT at fixed Standard or Extended sizes:
 
     uv run --locked --python 3.12 laserbench native-capacity --profile standard --output-dir results/native-standard
 
-Revision 2 preserves workload sizes, arithmetic precision, numerical checks,
+Revision 3 retains the revision-2 search and confirmation schedule and preserves workload sizes, arithmetic precision, numerical checks,
 initial grid (1, powers of two, physical count if feasible, available CPU
 limit) and midpoint refinement around the strongest two screen results.
 It explicitly confirms one requested thread and the two strongest valid
@@ -49,3 +49,9 @@ No numerical workload is reduced or substituted. On a seven-screen,
 two-finalist expensive case, the previous 26 full computations become
 15 (7 screen + 8 confirmation); a distinct third finalist makes 19.
 Actual duration and selection quality require real-machine validation.
+
+Revision 3 rejects observed native-pool count mismatches for GEMM/eigh,
+and checks the explicit requested FFT worker count for NM04. Absent or
+unobserved pool counts remain eligible, not proof of effective threads.
+All timed samples must be finite and in [1e-12, 1e18] seconds. Core and
+native producer/validator share the execution eligibility policy.

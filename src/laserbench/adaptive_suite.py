@@ -12,6 +12,7 @@ from .memory_capacity import run_memory_capacity
 from .native_capacity import run_native_capacity, NATIVE_PROTOCOL
 from .registry import cases
 from .runner import run_case, save_json
+from .measurement_policy import SUITE_REVISION, execution_issue, timing_issue
 
 PROFILES = ("standard", "extended")
 
@@ -22,11 +23,16 @@ def utc():
 
 def serial_metric(case, row):
     if (identity(row["case"]) != identity(case.metadata())
+            or type(row.get("requested_native_threads")) is not int
             or row.get("requested_native_threads") != 1
             or row.get("requested_repeats") != 3
             or row.get("requested_warmup") is not True):
         return None, "serial_contract_mismatch"
-    return single_metric(row)
+    value,reason=single_metric(row)
+    if value is None:
+        return None,reason
+    issue=execution_issue(case,row,1) or timing_issue(row)
+    return (None,issue) if issue else (value,None)
 
 
 def run_adaptive_suite(output_dir, timeout=1800, *,
@@ -43,7 +49,7 @@ def run_adaptive_suite(output_dir, timeout=1800, *,
     lock = Path(__file__).resolve().parents[2] / "uv.lock"
     manifest = {
         "schema_version": 1, "kind": "adaptive-suite-candidate",
-        "suite_revision": 2, "scored": False,
+        "suite_revision": SUITE_REVISION, "scored": False,
         "environment": env, "cpu_scope": scope(),
         "lock_sha256": sha256(lock.read_bytes()).hexdigest() if lock.is_file() else None,
         "started_utc": utc(), "state": "running", "stages": [],

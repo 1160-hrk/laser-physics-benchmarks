@@ -23,6 +23,7 @@ from .native_capacity import (trial_metric, trial_settings, expensive, finalists
 from .registry import cases, get_case
 from .release_review import environment_review
 from .parallel import WORKER_HEADROOM
+from .measurement_policy import SUITE_REVISION
 
 MAX_ARCHIVE = 32 * 1024**2
 MAX_EXPANDED = 128 * 1024**2
@@ -168,7 +169,7 @@ def inspect_archive(raw, *, approved_commit, approved_lock):
             "explicit reviewed commit and lock required")
     m, files = read_archive(raw)
     require(m.get("schema_version") == 1 and m.get("kind") == "adaptive-suite-candidate"
-            and m.get("suite_revision") == 2 and m.get("scored") is False
+            and m.get("suite_revision") == SUITE_REVISION and m.get("scored") is False
             and m.get("state") in ("completed", "partial"),
             "not a finalized fresh-series candidate")
     env = m["environment"]
@@ -222,7 +223,7 @@ def inspect_archive(raw, *, approved_commit, approved_lock):
         rows = [x["result"] for x in obj["cases"] if x["result"]["case"]["id"] == ident]
         require(len(rows) == 1, "missing or duplicate core record")
         row = rows[0]
-        require(row.get("timeout_s") == timeout and pool_state(row) != "reported_mismatch",
+        require(row.get("timeout_s") == timeout,
                 "core execution policy mismatch")
         value, _ = serial_metric(core[ident], row)
         return {"value": value, "parallelism": 1, "samples": row.get("times_s")}

@@ -4,13 +4,16 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from laserbench.adaptive_suite import run_adaptive_suite
+from laserbench.adaptive_suite import run_adaptive_suite, serial_metric
+from laserbench.registry import get_case
+from laserbench.measurement_policy import FFT_CASES
 from laserbench.runner import save_json
 
 
 def serial(case, **kw):
     return {"case": case.metadata(), "status": "passed",
             "requested_native_threads": kw["threads"], "requested_repeats": 3,
+            "requested_fft_workers":kw["threads"] if case.id in FFT_CASES else None,
             "requested_warmup": True, "times_s": [1., 2., 3.], "median_s": 2.,
             "checks": [{"passed": True, "warmup": i == 0} for i in range(4)]}
 
@@ -70,6 +73,20 @@ class AdaptiveSuiteTests(unittest.TestCase):
             self.assertEqual(row["stages"][1]["state"], "error")
             self.assertEqual(row["stages"][-1]["state"], "completed")
             self.assertNotIn("private path", str(row))
+
+    def test_core_execution_evidence(self):
+        case=get_case("NM01","standard")
+        row=serial(case,threads=1)
+        row["native_threadpools"]=[{"num_threads":8}]
+        self.assertEqual(serial_metric(case,row),(None,"reported_pool_mismatch"))
+        row["native_threadpools"]=[]
+        self.assertEqual(serial_metric(case,row),(2.,None))
+        row["times_s"][0]=1e-15
+        self.assertEqual(serial_metric(case,row),(None,"timing_out_of_range"))
+        fft=get_case("NM04","standard")
+        row=serial(fft,threads=1)
+        row["requested_fft_workers"]=True
+        self.assertEqual(serial_metric(fft,row),(None,"fft_worker_contract_mismatch"))
 
     def test_interrupt_preserves_core(self):
         def interrupted(*args):

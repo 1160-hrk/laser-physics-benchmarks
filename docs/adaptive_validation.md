@@ -33,3 +33,9 @@ process job. Raw per-job SQLite evidence is not transported in this candidate;
 the existing EN02 aggregate validity contract is checked. The server API,
 rate/size limits at HTTP ingress, reference freezing, partial registration,
 and actual cross-platform calibration are separate next steps.
+
+Suite revision 3 shares local and server execution eligibility for core
+and native trials. Reject explicit contradictions in thread evidence,
+missing or inconsistent declared FFT worker counts, and out-of-range
+individual timing samples. Missing pool observations do not establish a
+thread cap. Self-reported checks and timing remain unauthenticated.

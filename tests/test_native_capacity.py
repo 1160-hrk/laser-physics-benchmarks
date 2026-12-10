@@ -14,7 +14,8 @@ def valid(case, threads, elapsed, repeats=1, warmup=True):
             "requested_warmup": warmup, "times_s": [elapsed]*repeats, "median_s": elapsed,
             "checks": [{"passed": True, "warmup": warmup and i == 0}
                        for i in range(repeats+int(warmup))],
-            "native_threadpools": [{"num_threads": threads}]}
+            "native_threadpools": [{"num_threads": threads}],
+            "requested_fft_workers":threads if case.id=="NM04" else None}
 
 
 class NativeCapacityTests(unittest.TestCase):
@@ -71,6 +72,26 @@ class NativeCapacityTests(unittest.TestCase):
         row = valid(case, 8, 1.2)
         row["median_s"] = 0.1
         self.assertEqual(trial_metric(case, row, 8), (None, "median_mismatch"))
+
+    def test_execution_evidence(self):
+        case=get_case("NM01","standard")
+        row=valid(case,8,1.2)
+        row["native_threadpools"]=[{"num_threads":1}]
+        self.assertEqual(trial_metric(case,row,8),(None,"reported_pool_mismatch"))
+        row["native_threadpools"]=[]
+        self.assertEqual(trial_metric(case,row,8),(1.2,None))
+        row["native_threadpools"]=[{"num_threads":None}]
+        self.assertEqual(trial_metric(case,row,8),(1.2,None))
+        fft=get_case("NM04","standard")
+        row=valid(fft,8,1.2)
+        row["native_threadpools"]=[{"num_threads":1}]
+        self.assertEqual(trial_metric(fft,row,8),(1.2,None))
+        row["requested_fft_workers"]=1
+        self.assertEqual(trial_metric(fft,row,8),(None,"fft_worker_contract_mismatch"))
+        case=get_case("NM02","extended")
+        row=valid(case,8,1.2,3,True)
+        row["times_s"][0]=1e-15
+        self.assertEqual(trial_metric(case,row,8,"confirm"),(None,"timing_out_of_range"))
 
     def test_expensive_workload_fixed_policy_and_baseline_recovery(self):
         calls = []

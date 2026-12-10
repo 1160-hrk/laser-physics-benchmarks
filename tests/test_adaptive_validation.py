@@ -10,6 +10,9 @@ from zipfile import ZipFile, ZIP_DEFLATED
 from laserbench.adaptive_validation import (
     compare_projections, inspect_archive, pack_directory, read_archive, replay_search)
 from laserbench.registry import cases
+from laserbench.measurement_policy import FFT_CASES, SUITE_REVISION
+from laserbench.native_capacity import NATIVE_PROTOCOL
+from adaptive_fixture import make_archive
 from laserbench.release_review import PACKAGE_PINS
 
 COMMIT = "a"*40
@@ -27,13 +30,14 @@ def fixture(root):
     for c in core:
         row = {"case": c.metadata(), "status": "passed", "timeout_s": 1800,
                "requested_native_threads": 1, "requested_repeats": 3,
+               "requested_fft_workers":1 if c.id in FFT_CASES else None,
                "requested_warmup": True, "times_s": [2., 2., 2.], "median_s": 2.,
                "checks": [{"passed": True, "warmup": i == 0} for i in range(4)]}
         rows.append({"result": row, "median_s": 999})  # summary is ignored
     rows[0]["result"]["status"] = "invalid"
     raw = json.dumps({"schema_version": 1, "environment": env, "cases": rows}).encode()
     (root/"core.json").write_bytes(raw)
-    m = {"schema_version": 1, "kind": "adaptive-suite-candidate", "suite_revision": 2,
+    m = {"schema_version": 1, "kind": "adaptive-suite-candidate", "suite_revision": SUITE_REVISION,
          "scored": False, "state": "partial", "environment": env,
          "environment_after": env, "environment_unchanged": True,
          "lock_sha256": LOCK, "cpu_scope": {"search_cpu_limit": 1},
@@ -41,7 +45,7 @@ def fixture(root):
                     "memory-standard", "native-extended", "memory-extended")],
          "plan": {"core_cases": [c.metadata() for c in core], "core_threads": 1,
                   "core_repeats": 3, "core_warmup": True,
-                  "native_profiles": ["standard", "extended"], "native_protocol": "full-size-screen-confirm-v2",
+                  "native_profiles": ["standard", "extended"], "native_protocol": NATIVE_PROTOCOL,
                   "memory_profiles": ["standard", "extended"], "process_case": "QD02/quick",
                   "core_native_timeout_s": 1800, "process_worker_timeout_s": 1800,
                   "memory_trial_timeout_s": 300},
@@ -83,6 +87,37 @@ class AdaptiveValidationTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 pack_directory(root, root/"bad.zip")
             self.assertFalse((root/"bad.zip").exists())
+
+    def test_archive_rejects_inconsistent_execution(self):
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp)/"fixture"
+            archive,lock,p=make_archive(root)
+            self.assertEqual(p["valid"],25)
+            manifest=json.loads((root/"manifest.json").read_text())
+            def mutate(name,fn):
+                path=root/name
+                obj=json.loads(path.read_text())
+                fn(obj)
+                data=json.dumps(obj).encode()
+                path.write_bytes(data)
+                manifest["files"][name]=sha256(data).hexdigest()
+            def core(obj):
+                row=next(x["result"] for x in obj["cases"] if x["result"]["case"]["id"]=="NM01")
+                row["native_threadpools"]=[{"num_threads":2}]
+            mutate("core.json",core)
+            for name in list(manifest["files"]):
+                if name.startswith("native-standard/NM01-confirm-2-"):
+                    mutate(name,lambda obj:obj.update(native_threadpools=[{"num_threads":1}]))
+                if name.startswith("native-standard/NM04-confirm-2-"):
+                    mutate(name,lambda obj:obj.update(requested_fft_workers=1))
+            (root/"manifest.json").write_text(json.dumps(manifest),encoding="utf-8")
+            out=root/"mutated.zip"
+            pack_directory(root,out)
+            result=inspect_archive(out.read_bytes(),approved_commit=COMMIT,approved_lock=lock)
+            self.assertEqual(result["metrics"]["core/NM01"]["state"],"unavailable")
+            self.assertEqual(result["metrics"]["native-standard/NM01"]["parallelism"],1)
+            self.assertEqual(result["metrics"]["native-standard/NM04"]["parallelism"],1)
+            self.assertEqual(result["valid"],24)
 
     def test_replay_selects_confirmed_median(self):
         calls = []

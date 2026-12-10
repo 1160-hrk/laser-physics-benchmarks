@@ -9,10 +9,11 @@ from .guidance import NATIVE_PROBES, pool_state
 from .parallel import cpu_limit
 from .registry import get_case
 from .runner import run_case, save_json
+from .measurement_policy import execution_issue, timing_issue
 
 CONFIRM_REPEATS = 3
-NATIVE_REVISION = 2
-NATIVE_PROTOCOL = "full-size-screen-confirm-v2"
+NATIVE_REVISION = 3
+NATIVE_PROTOCOL = "full-size-screen-confirm-v3"
 
 
 def expensive(case):
@@ -38,14 +39,16 @@ def finalists_for(rates):
 def trial_metric(case, row, threads, phase="screen"):
     repeats, warmup, _ = trial_settings(case, phase, 1)
     if (identity(row["case"]) != identity(case.metadata())
+            or type(row.get("requested_native_threads")) is not int
             or row.get("requested_native_threads") != threads
             or row.get("requested_repeats") != repeats
             or row.get("requested_warmup") is not warmup):
         return None, "trial_contract_mismatch"
     value, reason = single_metric(row)
-    if value is not None and (not positive(value) or not 1e-12 <= value <= 1e18):
-        return None, "timing_out_of_range"
-    return value, reason
+    if value is None:
+        return None, reason
+    issue=execution_issue(case,row,threads,native=True) or timing_issue(row)
+    return (None,issue) if issue else (value,None)
 
 
 def run_native_capacity(output_dir, profile="standard", timeout=300, *,
