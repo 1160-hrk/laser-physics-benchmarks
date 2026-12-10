@@ -16,7 +16,7 @@ from .process_evidence import metric as process_metric
 from .registry import get_case
 from .runner import run_case, save_json
 
-PROTOCOL="participant-pilot-v1"
+PROTOCOL="participant-pilot-v2"
 CORE=(("QD01","standard"),("QD02","quick"),("QD03","quick"),
       ("NL02","quick"),("OP02","quick"),("LS03","quick"))
 NATIVE=(("NM01","quick"),("NM01","standard"),("NM02","standard"),("NM04","standard"))
@@ -64,21 +64,27 @@ def search(points,run,*,higher,deadline,clock):
         if positive(value):
             rates[n]=value
     order=sorted(rates,key=lambda n:((-rates[n] if higher else rates[n]),n))
-    # Independently confirm at most two settings. Preserve one-thread
-    # baseline if it screened valid; otherwise compare the best two.
-    finalists=list(dict.fromkeys(order[:1]+([1] if 1 in rates and order[0]!=1 else order[1:2]))) if order else []
+    # Confirm the two strongest screens; a slow baseline must not displace
+    # another plausible capacity optimum. Baseline screening stays visible.
+    finalists=order[:2]
     confirmed=[]
-    for n in finalists:
-        samples=[]
-        for i in range(REPEATS):
+    samples={n:[] for n in finalists}
+    failed=set()
+    # Alternate independent launches to reduce systematic order bias.
+    for i in range(REPEATS):
+        for n in finalists if i%2==0 else reversed(finalists):
+            if n in failed:
+                continue
             if deadline-clock()<1:
                 break
             value=run(n,"confirm",i+1,deadline)
             if not positive(value):
-                break
-            samples.append(value)
-        if len(samples)==REPEATS:
-            confirmed.append({"parallelism":n,"samples":samples,"value":median(samples)})
+                failed.add(n)
+            else:
+                samples[n].append(value)
+    for n,values in samples.items():
+        if n not in failed and len(values)==REPEATS:
+            confirmed.append({"parallelism":n,"samples":values,"value":median(values)})
     full=(len(records)==len(points) and len(confirmed)==len(finalists) and bool(confirmed)
           and len(rates)==len(points))
     return {"grid":points,"screening":records,"finalists":finalists,"confirmed":confirmed,
@@ -91,7 +97,10 @@ def render(report):
     rows=[]
     for name,r in report["metrics"].items():
         selection=r.get("choice")
-        if selection:
+        if report["state"] in ("environment_changed","interrupted","error"):
+            value="Not eligible — run "+report["state"]
+            setting="No recommendation"
+        elif selection:
             best=selection["fastest"]
             recommended=selection["recommended"]
             value=f'{best["value"]:.5g} {r["unit"]}'
@@ -196,7 +205,10 @@ def run_pilot(output_dir,*,serial=run_case,parallel=run_parallel,bandwidth=isola
                 return None
             path=folder/f"{phase}-{n}-{i}.json"
             raw=parallel("endurance",case,[str(n)],target,timeout,path,engine="warm",evidence=True)
-            value,actual,_=process_metric(raw,raw["configurations"][0])
+            row=raw["configurations"][0]
+            if any(s.get("state")=="interrupted" for s in row.get("segments",[])):
+                raise KeyboardInterrupt
+            value,actual,_=process_metric(raw,row)
             return value if actual==n else None
         return {**search_row(search(grid(limit,physical),run,higher=True,deadline=until,clock=clock)),
                 "initial_admission":resources}
@@ -229,10 +241,14 @@ def run_pilot(output_dir,*,serial=run_case,parallel=run_parallel,bandwidth=isola
         report["valid"]=sum(r["state"]=="complete" for r in report["metrics"].values())
         if not report["environment_unchanged"]:
             report["state"]="environment_changed"
+            report["valid"]=0
         else:
-            report["state"]="complete" if report["valid"]==report["expected"] else "partial"
+            report["state"]="complete" if report["valid"]==report["expected"] else "partial" if report["valid"] or any(r.get("choice") for r in report["metrics"].values()) else "unavailable"
     except KeyboardInterrupt:
         report["state"]="interrupted"
+    except BaseException:
+        report["state"]="error"
+        raise
     finally:
         checkpoint()
         html=root/"results.html"

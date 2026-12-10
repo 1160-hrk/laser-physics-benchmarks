@@ -28,6 +28,7 @@ class ParticipantPilotTests(unittest.TestCase):
         r=search([1,8,4],run,higher=True,deadline=20,clock=lambda:now[0])
         self.assertTrue(r["search_complete"])
         self.assertEqual(r["choice"]["fastest"]["parallelism"],8)
+        self.assertEqual(r["finalists"],[8,4])
         self.assertEqual(len(r["confirmed"][0]["samples"]),3)
         now[0]=0.
         r=search([1,8,4],run,higher=True,deadline=5,clock=lambda:now[0])

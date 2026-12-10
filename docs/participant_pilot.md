@@ -20,12 +20,12 @@ reporting. Global admission deadline 585 s from start. Native/memory
 screen grid at most five points: one, feasible maximum, physical count
 when feasible, half, two, deduplicated in that order. Process uses
 the same grid within RAM admission. Screen within 45% of each slot;
-confirm strongest setting and valid one-thread baseline (or next best
-if baseline is strongest or unavailable) in three fresh trials each.
+confirm the two strongest valid settings in three fresh trials each,
+alternating order. The baseline is screened but not necessarily confirmed.
 Process screen uses 2 active s, confirmation 4 active s, full batches
 and evidence replay. Short screening and confirmation duration must
 be calibrated for noise and startup overhead. No guarantee of global
-optimum. Sequential finalist confirmation can have order bias.
+optimum. Alternating confirmation reduces, but does not eliminate, order bias.
 
 Unfinished or invalid search is partial/unavailable even when a fully
 confirmed setting exists. Recommendations are local only and conditional
@@ -37,3 +37,23 @@ records per-metric and total wall durations and environment drift.
 No measured ten-minute claim until physical calibration. The next gate
 is checking correctness CI, then collecting two fresh runs on
 representative physical machines and selecting the frozen MVP protocol.
+
+## Repeatability calibration
+
+On a clean exact checkout, use the locked environment and run:
+
+    uv run --locked --python 3.12 python scripts/calibrate_participant.py --commit FULL_COMMIT --output-dir ../participant-calibration --repeats 2 --ac yes --power-mode normal
+
+The script checks commit, dependency lock and clean environment before
+and after runs. Record external wall time including local report writing;
+setup/provisioning and packaging are separate. Report per-metric valid
+runs, actual times/rates, max-to-min ratios and selected configurations.
+Partial searches and environment drift do not contribute to repeatability
+statistics. A complete calibration means all metrics complete and each
+run within 600 seconds, not that a final ranking contract is approved.
+Keep complete local journals; the local calibration-evidence.zip includes
+JSON and HTML for manual review and a separate SHA-256 sidecar. Nothing
+is uploaded automatically. Review contents before sharing. This protocol
+revision 2 confirms the two strongest screen candidates rather than
+forcing a slower baseline into the two confirmation slots. One-thread
+screening is not a confirmed baseline. No changes to ranking.
