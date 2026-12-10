@@ -66,6 +66,8 @@ def main(argv=None):
     tdse.add_argument("--n",type=int,required=True)
     tdse.add_argument("--bandwidth",type=float,default=60.)
     tdse.add_argument("--duration",type=float,default=40.)
+    tdse.add_argument("--model",choices=("driven-open-chain-v1","noncommuting-chain-v1"),default="driven-open-chain-v1")
+    tdse.add_argument("--coupling",type=float,default=1.)
     tdse.add_argument("--threads",type=int,default=1)
     tdse.add_argument("--timeout",type=int,default=300)
     tdse.add_argument("--methods",nargs="+",choices=("dop853-csr","dop853-dense","dop853-stencil","radau-csc","radau-dense"))
@@ -457,7 +459,8 @@ def main(argv=None):
         from .tdse_tuning import compare_tdse,METHODS
         try:
             result=compare_tdse(args.n,args.bandwidth,args.duration,args.output_dir,
-                        threads=args.threads,timeout=args.timeout,methods=tuple(args.methods or METHODS))
+                        threads=args.threads,timeout=args.timeout,methods=tuple(args.methods or METHODS),
+                        model=args.model,coupling=args.coupling)
         except (ValueError,OSError) as exc:
             p.error(str(exc))
         if result["recommendation"]:

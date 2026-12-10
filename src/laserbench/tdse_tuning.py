@@ -14,6 +14,8 @@ from .parallel import cpu_limit
 from .runner import run_case, save_json
 
 METHODS=("dop853-csr","dop853-dense","dop853-stencil","radau-csc","radau-dense")
+CHAIN="driven-open-chain-v1"
+from .noncommuting_tdse import MODEL as NONCOMMUTING, REF_TOL
 
 
 def dense_prepare(p):
@@ -57,13 +59,19 @@ def dense_radau_compute(data):
     return p,d,x,y,sol.success,sol.nfev,sol.njev,sol.nlu
 
 
-def tdse_case(n,bandwidth,duration,method):
+def tdse_case(n,bandwidth,duration,method,model=CHAIN,coupling=1.):
     if type(n) is not int or not 4<=n<=262144 or method not in METHODS:
         raise ValueError("invalid TDSE dimension or method")
     if not positive(bandwidth) or not positive(duration) or bandwidth>10000 or duration>10000:
         raise ValueError("bandwidth and duration must be positive, at most 10000")
     if bandwidth*duration>1e6:
         raise ValueError("bandwidth-duration product exceeds diagnostic bound")
+    if model not in (CHAIN,NONCOMMUTING) or not positive(coupling) or coupling>10000:
+        raise ValueError("invalid model or coupling")
+    if model==CHAIN and coupling!=1.:
+        raise ValueError("custom coupling requires noncommuting model")
+    if coupling*duration>1e6:
+        raise ValueError("coupling-duration product exceeds diagnostic bound")
     # Dimensionless hbar=1. Identical model and tolerances for all algorithms.
     params={"n":n,"bandwidth":float(bandwidth),"duration":float(duration),
             "initial":"distributed","rtol":1e-8,"atol":1e-10,"validation_tol":2e-6,
@@ -75,15 +83,24 @@ def tdse_case(n,bandwidth,duration,method):
         "radau-csc":(tdse_prepare,radau_compute,65536*n),
         "radau-dense":(tdse_prepare,dense_radau_compute,384*n*n+65536*n),
     }[method]
+    algorithm="custom-chain-"+method
+    validator=tdse_validate
+    if model==NONCOMMUTING:
+        from .noncommuting_tdse import prepare,compute as compute_noncommuting,validate
+        params.update(model=model,coupling=float(coupling))
+        prep,compute,validator=prepare,compute_noncommuting,validate
+        algorithm=model+"-"+method
+        estimate+=4096*n  # checkpoint outputs and reference vectors
     return replace(get_case("QD01","standard"),profile="custom-tdse",
-                   algorithm="custom-chain-"+method,parameters=params,
+                   algorithm=algorithm,parameters=params,
                    precision="float64" if method.startswith("radau") else "complex128",
-                   prepare=prep,compute=compute,validate=tdse_validate,
+                   prepare=prep,compute=compute,validate=validator,
                    scored=False,timed_scope="custom-tdse-compute-v1",estimated_bytes=estimate)
 
 
 def reconstruct(params):
-    return tdse_case(params["n"],params["bandwidth"],params["duration"],params["method"])
+    return tdse_case(params["n"],params["bandwidth"],params["duration"],params["method"],
+                     params.get("model",CHAIN),params.get("coupling",1.))
 
 
 def sample(case,row,threads):
@@ -103,6 +120,16 @@ def sample(case,row,threads):
             or any(type(c.get(k)) not in (float,int) or not math.isfinite(c[k])
                    or not 0<=c[k]<=tol for k in ("state_l2_error","norm_error"))):
             return None
+        if case.parameters.get("model")==NONCOMMUTING:
+            ref=c.get("reference") or {}
+            errors=c.get("checkpoint_state_errors")
+            norms=c.get("checkpoint_norm_errors")
+            if ref.get("converged") is not True or ref.get("reference_tolerance")!=REF_TOL:
+                return None
+            if not all(isinstance(a,list) and len(a)==4 and all(type(v) in (int,float) and math.isfinite(v) and v>=0 for v in a) for a in (errors,norms)):
+                return None
+            if max(errors)!=c["state_l2_error"] or max(norms)!=c["norm_error"] or max(errors)+REF_TOL>tol:
+                return None
     setup=row.get("setup_times_s")
     if not isinstance(setup,list) or len(setup)!=1 or not positive(setup[0]):
         return None
@@ -113,22 +140,22 @@ def sample(case,row,threads):
 
 
 def compare_tdse(n,bandwidth,duration,output_dir,*,threads=1,timeout=300,
-                 methods=METHODS,execute=run_case,environment=metadata,available=cpu_limit):
+                 methods=METHODS,model=CHAIN,coupling=1.,execute=run_case,environment=metadata,available=cpu_limit):
     if type(threads) is not int or not 1<=threads<=available() or type(timeout) is not int or timeout<1:
         raise ValueError("invalid thread count or timeout")
     if not methods or len(set(methods))!=len(methods) or any(m not in METHODS for m in methods):
         raise ValueError("invalid method list")
-    cases={m:tdse_case(n,bandwidth,duration,m) for m in methods}
+    cases={m:tdse_case(n,bandwidth,duration,m,model,coupling) for m in methods}
     env=environment()
     root=Path(output_dir)
     root.mkdir(parents=True,exist_ok=False)
     report={"kind":"custom-tdse-method-comparison","revision":1,"scored":False,
-            "model":"driven-open-chain-v1","problem":{k:v for k,v in next(iter(cases.values())).parameters.items() if k!="method"},
+            "model":model,"problem":{k:v for k,v in next(iter(cases.values())).parameters.items() if k!="method"},
             "environment":env,"requested_threads":threads,"timeout_s":timeout,
             "methods":[c.metadata() for c in cases.values()],"trials":[],"confirmed":[],
             "recommendation":None,"state":"running",
-            "limitations":["Analytically reducible uniform chain, not a general molecular Hamiltonian.",
-                           "Fixed numerical tolerances, final complex-state error and norm only.",
+            "limitations":[("Noncommuting uniform chain; empirical reference convergence, not a rigorous bound." if model==NONCOMMUTING else "Analytically reducible uniform chain, not a general molecular Hamiltonian."),
+                           ("Four complex-state/norm checkpoints, not a uniform trajectory error bound." if model==NONCOMMUTING else "Fixed numerical tolerances, final complex-state error and norm only."),
                            "Fixed requested thread count; no claim of globally optimal algorithm.",
                            "Setup plus compute excludes validation, process startup and warmup.",
                            "Memory estimates are not peak-RSS guarantees; timeout is per worker."]}
