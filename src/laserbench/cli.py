@@ -56,6 +56,18 @@ def main(argv=None):
     inspect.add_argument("--commit", required=True)
     inspect.add_argument("--lock-sha256", required=True)
     inspect.add_argument("--output", type=Path, required=True)
+    fresh = sub.add_parser("adaptive-rank", help="administer a separate fresh-series ranking")
+    from .adaptive_store import DEFAULT_DB as ADAPTIVE_DB
+    fresh.add_argument("--db", type=Path, default=ADAPTIVE_DB)
+    fresh_sub = fresh.add_subparsers(dest="fresh_operation", required=True)
+    init_fresh = fresh_sub.add_parser("init")
+    init_fresh.add_argument("reference", type=Path)
+    init_fresh.add_argument("--alias", required=True)
+    init_fresh.add_argument("--commit", required=True)
+    init_fresh.add_argument("--lock-sha256", required=True)
+    init_fresh.add_argument("--reference-sha256", required=True)
+    fresh_board = fresh_sub.add_parser("board")
+    fresh_board.add_argument("--output", type=Path, required=True)
     r = sub.add_parser("run")
     r.add_argument("--profile", default="smoke",
                    choices=("smoke", "quick", "standard", "extended"))
@@ -359,6 +371,23 @@ def main(argv=None):
             print(f"Provisional local leaderboard: {args.output} ({len(board['entries'])} included, {len(board['excluded'])} excluded)")
             return 0 if not board["excluded"] else 2
         except (ValueError,OSError,TypeError,KeyError,AttributeError,OverflowError,BadZipFile,RuntimeError,RecursionError,EOFError,zlib.error) as exc:
+            p.error(str(exc))
+    if args.command=="adaptive-rank":
+        from . import adaptive_store as fresh_store
+        import sqlite3
+        import zlib
+        from zipfile import BadZipFile
+        try:
+            if args.fresh_operation == "init":
+                result = fresh_store.initialize(args.db, fresh_store.read_raw(args.reference),
+                    args.alias, commit=args.commit, lock=args.lock_sha256,
+                    expected_digest=args.reference_sha256)
+                print(json.dumps(result, indent=2))
+            else:
+                save_json(fresh_store.board(args.db), args.output)
+            return 0
+        except (ValueError, TypeError, KeyError, OSError, sqlite3.Error, BadZipFile,
+                OverflowError, RecursionError, zlib.error) as exc:
             p.error(str(exc))
     if args.command in ("adaptive-pack", "adaptive-inspect"):
         from .adaptive_validation import pack_directory, inspect_archive, MAX_ARCHIVE
