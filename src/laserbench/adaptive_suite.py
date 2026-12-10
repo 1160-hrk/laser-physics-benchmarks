@@ -65,8 +65,11 @@ def run_adaptive_suite(output_dir, timeout=1800, *,
         manifest["stages"].append(entry)
         checkpoint()
         print(f"=== {name} ===", flush=True)
+        stage_start = perf_counter()
         try:
             entry.update(action())
+            if entry.get("state") == "interrupted":
+                raise KeyboardInterrupt
         except KeyboardInterrupt:
             entry["state"] = "interrupted"
             raise
@@ -75,6 +78,7 @@ def run_adaptive_suite(output_dir, timeout=1800, *,
             # Do not publish exception text, which may contain private paths.
             entry.update(state="error", reason=type(exc).__name__)
         finally:
+            entry["wall_s"] = perf_counter() - stage_start
             checkpoint()
 
     def core_action():
