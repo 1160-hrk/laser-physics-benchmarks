@@ -33,7 +33,7 @@ def fixture(root):
     rows[0]["result"]["status"] = "invalid"
     raw = json.dumps({"schema_version": 1, "environment": env, "cases": rows}).encode()
     (root/"core.json").write_bytes(raw)
-    m = {"schema_version": 1, "kind": "adaptive-suite-candidate", "suite_revision": 1,
+    m = {"schema_version": 1, "kind": "adaptive-suite-candidate", "suite_revision": 2,
          "scored": False, "state": "partial", "environment": env,
          "environment_after": env, "environment_unchanged": True,
          "lock_sha256": LOCK, "cpu_scope": {"search_cpu_limit": 1},
@@ -41,7 +41,7 @@ def fixture(root):
                     "memory-standard", "native-extended", "memory-extended")],
          "plan": {"core_cases": [c.metadata() for c in core], "core_threads": 1,
                   "core_repeats": 3, "core_warmup": True,
-                  "native_profiles": ["standard", "extended"],
+                  "native_profiles": ["standard", "extended"], "native_protocol": "full-size-screen-confirm-v2",
                   "memory_profiles": ["standard", "extended"], "process_case": "QD02/quick",
                   "core_native_timeout_s": 1800, "process_worker_timeout_s": 1800,
                   "memory_trial_timeout_s": 300},

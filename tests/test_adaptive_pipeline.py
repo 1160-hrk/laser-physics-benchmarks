@@ -19,6 +19,8 @@ class PipelineTests(unittest.TestCase):
             self.assertEqual(cp["valid"], 23)
             self.assertEqual(rp["metrics"]["process/QD02"]["parallelism"], 2)
             self.assertEqual(rp["metrics"]["native-standard/NM01"]["parallelism"], 2)
+            self.assertEqual(rp["metrics"]["native-extended/NM02"]["baseline_value"], 1.)
+            self.assertEqual(rp["metrics"]["native-extended/NM02"]["speedup_vs_confirmed_one"], 2.)
             self.assertEqual(rp["metrics"]["memory-standard/triad"]["parallelism"], 2)
             c = compare_projections(rp, cp)
             self.assertAlmostEqual(c["groups"]["core"]["index"], 500.)
