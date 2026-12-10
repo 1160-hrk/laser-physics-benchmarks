@@ -64,9 +64,9 @@ def tool_setup():
 
 
 def wrapper(ranking=False):
-    # Avoid installing prerequisites on a machine that is clearly outside
-    # the configured network. Full TLS/source checks are still done by Python.
-    # No credential, trust-store modification or firewall change.
+    # The launcher prints network guidance before initial tool setup.
+    # The verified TLS/source checks precede measurement or result transfer,
+    # not dependency downloads. No trust-store or firewall change.
     script=WINDOWS.replace('if not exist "%UV%" goto missing',
         'if not exist "%ROOT%lab-config.json" goto missing\n'
         'if not "%PROCESSOR_ARCHITECTURE%"=="AMD64" goto unsupported\n'
