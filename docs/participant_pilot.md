@@ -29,7 +29,7 @@ confirmed rate (not an interpolated interval or confidence interval).
 Incomplete searches are partial or unavailable.
 
 Slots: startup 15, core 25 each, process 140, native 60 each, memory 55.
-The sum exceeds 600 s; actual unused time is available to later
+The nominal caps sum to 600 s; actual unused time is available to later
 stages, with global admission ending at 585 s. These are caps, not
 guaranteed allocations: slow machines can run out of time before
 later stages. No hard process-tree deadline; startup, cleanup and

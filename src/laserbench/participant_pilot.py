@@ -225,8 +225,9 @@ def run_pilot(output_dir,*,serial=run_case,parallel=run_parallel,bandwidth=isola
         raw=serial(case,repeats=CORE_REPEATS,threads=1,timeout=min(15,left) if first else left,warmup=True)
         save_json(raw,folder/"raw.json")
         retried=False
-        if first and raw.get("status")=="timeout" and until-clock()>=1:
-            raw=serial(case,repeats=CORE_REPEATS,threads=1,timeout=int(until-clock()),warmup=True)
+        retry_timeout=min(CORE_SLOT-min(15,left),int(until-clock()))
+        if first and raw.get("status")=="timeout" and retry_timeout>=1:
+            raw=serial(case,repeats=CORE_REPEATS,threads=1,timeout=retry_timeout,warmup=True)
             save_json(raw,folder/"retry.json")
             retried=True
         value,reason=timed_metric(case,raw,1,CORE_REPEATS)
