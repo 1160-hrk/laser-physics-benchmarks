@@ -7,6 +7,7 @@ import ssl
 import unittest
 
 from laserbench.managed_client import Client
+from laserbench import ranking_store as store
 from laserbench.leaderboard import inspect_bundle_bytes
 from test_leaderboard import make_bundle
 
@@ -26,10 +27,10 @@ class LabMeasureTests(unittest.TestCase):
         self.cfg={"server":"https://192.0.2.10:18443","network_name":"Example lab",
                   "measurement_commit":self.local["commit"],"lock_sha256":self.local["lock_sha256"],
                   "reference_bundle_sha256":"a"*64,"series_sha256":"b"*64}
-        self.board={"kind":"leaderboard-preview","policy_version":2,
-                    "reference_bundle_sha256":"a"*64,"series_sha256":"b"*64,
-                    "approved_commits":[self.local["commit"]],"lock_sha256":self.local["lock_sha256"],
-                    "reference_alias":"Reference","entries":[]}
+        db=self.root/"ranking.sqlite3"
+        store.initialize(db,self.zip,self.local["bundle_sha256"],"Reference")
+        self.board=store.board(db)
+        self.board.update(reference_bundle_sha256="a"*64,series_sha256="b"*64)
         self.client=Mock()
         self.client.board.return_value=self.board
         self.client.preview.return_value={"projection":self.local,"ticket":"ticket",
@@ -76,7 +77,31 @@ class LabMeasureTests(unittest.TestCase):
         self.assertEqual(self.run_flow(),0)
         self.client.preview.assert_called_once_with(self.zip.read_bytes(),"Machine")
         self.client.confirm.assert_called_once_with("ticket")
-        self.browser.assert_called_once_with(self.cfg["server"])
+        snapshots=list(self.root.glob("ranking-*/ranking.html"))
+        self.assertEqual(len(snapshots),1)
+        self.browser.assert_called_once_with(snapshots[0].resolve().as_uri())
+        self.assertIn("Snapshot retrieved",snapshots[0].read_text(encoding="utf-8"))
+        self.assertTrue(self.zip.exists())
+
+    def test_view_only_does_not_write_to_server(self):
+        self.board["entries"][0]["alias"]="<script>alert(1)</script>"
+        path=lab.show_ranking(self.cfg,self.client,self.root,open_browser=self.browser)
+        html=path.read_text(encoding="utf-8")
+        self.assertIn("&lt;script&gt;",html)
+        self.assertNotIn("<script>",html)
+        self.assertIn("Content-Security-Policy",html)
+        self.assertNotIn(self.cfg["server"],html)
+        self.browser.assert_called_once_with(path.resolve().as_uri())
+        self.client.preview.assert_not_called()
+        self.client.confirm.assert_not_called()
+        self.prepare.assert_not_called()
+        self.execute.assert_not_called()
+
+    def test_display_failure_does_not_repeat_registration(self):
+        self.client.board.side_effect=[self.board,self.board,self.board,self.board,ValueError("network lost")]
+        self.assertEqual(self.run_flow(),0)
+        self.client.confirm.assert_called_once_with("ticket")
+        self.browser.assert_not_called()
         self.assertTrue(self.zip.exists())
 
     def test_client_rejects_source_before_request(self):
