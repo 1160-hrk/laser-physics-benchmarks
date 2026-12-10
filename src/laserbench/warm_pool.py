@@ -21,6 +21,10 @@ class WarmWorker:
         self.case=case
         if type(threads) is not int or threads < 1 or (not fixed and threads != 1):
             raise ValueError("invalid warm worker thread policy")
+        if case.profile=="custom":
+            from .custom_tuning import custom_case
+            if not fixed or case.metadata()!=custom_case(case.id,case.parameters["n"],case.parameters.get("side")).metadata():
+                raise ValueError("invalid custom warm worker contract")
         self.threads=threads
         self.timeout=timeout
         self.fixed=fixed
@@ -39,8 +43,12 @@ class WarmWorker:
         cmd=[sys.executable,"-m","laserbench.warm_worker",self.case.id,self.case.profile]
         if self.fixed:
             cmd.append("--fixed")
-        if self.case.id in ("NM01","NM04"):
+        if self.case.id in ("NM01","NM02","NM04"):
             cmd.extend(["--threads",str(self.threads)])
+        if self.case.profile=="custom":
+            cmd.extend(["--custom-n",str(self.case.parameters["n"])])
+            if "side" in self.case.parameters:
+                cmd.extend(["--custom-side",str(self.case.parameters["side"])])
         self.process=subprocess.Popen(
             cmd,
             env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
@@ -51,8 +59,8 @@ class WarmWorker:
         if ready.get("event")!="ready" or not isinstance(ready.get("warmup"),dict):
             raise ProtocolError("worker startup protocol")
         warmup=ready["warmup"]
-        if self.case.id in ("NM01","NM04") and (warmup.get("case")!=self.case.metadata() or
-                warmup.get("native_observation",{}).get("requested_threads")!=self.threads):
+        if self.case.id in ("NM01","NM02","NM04") and (warmup.get("case")!=self.case.metadata() or
+                (warmup.get("native_observation") or {}).get("requested_threads")!=self.threads):
             raise ProtocolError("hybrid warmup identity mismatch")
         if warmup.get("status")!="passed":
             raise ProtocolError("worker warmup failed")
@@ -93,7 +101,7 @@ class WarmWorker:
         return value
 
     def run(self,index):
-        case=get_case(self.case.id,self.case.profile,variant=None if self.fixed else index)
+        case=self.case if self.fixed else get_case(self.case.id,self.case.profile,variant=index)
         started=perf_counter()
         try:
             self.process.stdin.write(json.dumps({"variant":index})+"\n")
