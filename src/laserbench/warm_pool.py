@@ -17,8 +17,11 @@ class ProtocolError(Exception):
 
 
 class WarmWorker:
-    def __init__(self,case,timeout,fixed=False):
+    def __init__(self,case,timeout,fixed=False,threads=1):
         self.case=case
+        if type(threads) is not int or threads < 1 or (not fixed and threads != 1):
+            raise ValueError("invalid warm worker thread policy")
+        self.threads=threads
         self.timeout=timeout
         self.fixed=fixed
         self.messages=Queue()
@@ -28,7 +31,7 @@ class WarmWorker:
 
     def start(self):
         env=dict(os.environ)
-        env.update({key:"1" for key in THREAD_VARS})
+        env.update({key:str(self.threads) for key in THREAD_VARS})
         env.update(OMP_DYNAMIC="FALSE",MKL_DYNAMIC="FALSE")
         group=({"creationflags":subprocess.CREATE_NEW_PROCESS_GROUP}
                if os.name=="nt" else {"start_new_session":True})
@@ -36,6 +39,8 @@ class WarmWorker:
         cmd=[sys.executable,"-m","laserbench.warm_worker",self.case.id,self.case.profile]
         if self.fixed:
             cmd.append("--fixed")
+        if self.case.id in ("NM01","NM04"):
+            cmd.extend(["--threads",str(self.threads)])
         self.process=subprocess.Popen(
             cmd,
             env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
@@ -46,6 +51,9 @@ class WarmWorker:
         if ready.get("event")!="ready" or not isinstance(ready.get("warmup"),dict):
             raise ProtocolError("worker startup protocol")
         warmup=ready["warmup"]
+        if self.case.id in ("NM01","NM04") and (warmup.get("case")!=self.case.metadata() or
+                warmup.get("native_observation",{}).get("requested_threads")!=self.threads):
+            raise ProtocolError("hybrid warmup identity mismatch")
         if warmup.get("status")!="passed":
             raise ProtocolError("worker warmup failed")
         # A venv launcher can have a different PID from the actual interpreter.
@@ -107,7 +115,7 @@ class WarmWorker:
         except (OSError,ValueError,ProtocolError):
             result={"status":"error","reason":"warm_worker_protocol_or_exit"}
             self.close(kill=True)
-        return {**result,"case":case.metadata(),"requested_native_threads":1,
+        return {**result,"case":case.metadata(),"requested_native_threads":self.threads,
                 "requested_repeats":1,"requested_warmup":False,
                 "worker_wall_s":perf_counter()-started,"timeout_s":self.timeout}
 
@@ -149,8 +157,8 @@ class WarmWorker:
 
 class WarmPool:
     """One reusable child per slot; no timed imports, no hidden retries."""
-    def __init__(self,case,workers,timeout,fixed=False):
-        self.workers=[WarmWorker(case,timeout,fixed=fixed) for _ in range(workers)]
+    def __init__(self,case,workers,timeout,fixed=False,threads=1):
+        self.workers=[WarmWorker(case,timeout,fixed=fixed,threads=threads) for _ in range(workers)]
         self.executor=None
         self.startup=None
 
