@@ -48,6 +48,14 @@ def main(argv=None):
     adaptive = sub.add_parser("adaptive-benchmark", help="integrated fresh-series CPU candidate")
     adaptive.add_argument("--output-dir", type=Path, required=True)
     adaptive.add_argument("--timeout", type=positive_int, default=1800)
+    pack = sub.add_parser("adaptive-pack", help="package finalized adaptive raw JSON")
+    pack.add_argument("directory", type=Path)
+    pack.add_argument("--output", type=Path, required=True)
+    inspect = sub.add_parser("adaptive-inspect", help="independently validate a fresh-series archive")
+    inspect.add_argument("archive", type=Path)
+    inspect.add_argument("--commit", required=True)
+    inspect.add_argument("--lock-sha256", required=True)
+    inspect.add_argument("--output", type=Path, required=True)
     r = sub.add_parser("run")
     r.add_argument("--profile", default="smoke",
                    choices=("smoke", "quick", "standard", "extended"))
@@ -351,6 +359,25 @@ def main(argv=None):
             print(f"Provisional local leaderboard: {args.output} ({len(board['entries'])} included, {len(board['excluded'])} excluded)")
             return 0 if not board["excluded"] else 2
         except (ValueError,OSError,TypeError,KeyError,AttributeError,OverflowError,BadZipFile,RuntimeError,RecursionError,EOFError,zlib.error) as exc:
+            p.error(str(exc))
+    if args.command in ("adaptive-pack", "adaptive-inspect"):
+        from .adaptive_validation import pack_directory, inspect_archive, MAX_ARCHIVE
+        from zipfile import BadZipFile
+        import zlib
+        try:
+            if args.command == "adaptive-pack":
+                pack_directory(args.directory, args.output)
+            else:
+                with args.archive.open("rb") as stream:
+                    raw = stream.read(MAX_ARCHIVE + 1)
+                result = inspect_archive(raw, approved_commit=args.commit,
+                                         approved_lock=args.lock_sha256)
+                save_json(result, args.output)
+                print(f"Valid metrics: {result['valid']}/{result['expected']}")
+                return 0 if result["valid"] else 1
+            return 0
+        except (ValueError, OSError, TypeError, KeyError, BadZipFile,
+                OverflowError, RecursionError, zlib.error) as exc:
             p.error(str(exc))
     if args.command=="adaptive-benchmark":
         from .adaptive_suite import run_adaptive_suite
