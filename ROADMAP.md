@@ -22,7 +22,17 @@ Stages 1–4 plus a minimal sweep runner can provide an early desktop comparison
 
 PS02 persistent-worker QD01/QD02 sweeps: all ten CI jobs passed; DOP853 Standard and Radau Quick and Standard follow-ups measured. Preserve PS01 and EN01. See [warm sweeps](docs/warm_sweeps.md). Chemistry phase profiling: all ten CI jobs passed; follow-up measured; observed storage-path change motivates memory/lifecycle diagnostic (all ten CI jobs passed; real-machine measurements completed on both platforms). Standard chemistry r3 fixes the budget at 2048 MB and records storage-path observations; all eleven CI jobs passed; ordinary r3 calibration completed on Mac and Windows; independent energy references pending. Native BLAS build/runtime metadata is collected by the diagnostic; effective runtime thread verification remains pending. EN02 persistent-worker endurance: all ten CI jobs passed; 15-minute runs completed on both platforms; Windows launcher-monitor defect motivated resource monitor v2; CI and Windows recheck pending. Eight-hour operation remains optional. Extended core profile: 16 CPU cases implemented, all ten CI jobs passed; initial full-size measurements on both platforms: 15 of 16 cases passed; Extended NL02 r1 failed on both platforms. Local exploratory refinement supports a 16384-point r2 candidate; locked real-machine validation pending. Extended chemistry, extended sweeps and release scoring remain deferred; the larger chemistry workload still requires its own budget and validation study. Versioned result schema, catalog and recorded-data review: all eleven CI jobs passed; release approval pending. Offline SVG report panels and local result collection: all eleven CI jobs passed each.
 
-## User-facing benchmark
+## Current priority — lab participant MVP (2026-12-11)
+
+This supersedes earlier proposed default suite scope and development priorities.
+Follow [the MVP acceptance contract](docs/lab_participant_mvp.md). First recover
+and validate pending audit branches; then calibrate a short, fixed participant
+contract; integrate a concise local result and measured guidance; build and
+test platform ZIPs; perform fresh-reference and actual lab-network acceptance.
+Defer optional advisor features and longer diagnostics. No public release,
+ranking migration or live deployment before the acceptance gates.
+
+## Historical user-facing benchmark plan
 
 Prioritize a short one-command Standard suite (target 5–10 minutes on typical lab machines; actual calibration pending). Use the unchanged 16 Standard serial workloads and short QD02 Quick PS02 sweep with one, physical-core count when distinct, and auto. Optional chemistry is separate. Quick and Extended are selectable. Endurance is opt-in, with 15-minute checks and optional eight-hour dedicated-node operation; never a required routine benchmark or leaderboard gate. Full scientific validation and frozen-reference review remain release gates. Suite wrapper and operating guidance implemented: short native-thread probes for NM01/NM02/NM04, measured QD02 Quick worker recommendation, and clearly labeled general guidance for every measured case. all eleven CI jobs passed; measured end-to-end runtimes pending.
 

@@ -5,6 +5,10 @@ Status: development preview; implemented CPU workloads and preliminary real-mach
 ## Purpose
 Compare actual scientific workloads on personal and laboratory computers; evaluate algorithm/backend optimizations; assess dedicated parameter-sweep nodes. The first comparison is a 14-core Apple M4 Pro MacBook Pro versus an older Windows desktop. Neither is assumed faster until measured.
 
+## Current participant release objective
+
+The first usable lab release is governed by [Lab participant MVP](docs/lab_participant_mvp.md). Target approximately ten minutes from START to local capability and operating-guidance results on ordinary lab computers (initial setup/download reported separately), followed by explicit submission and the lab ranking view. Provide extract-and-double-click distribution on macOS and Windows without requiring preinstalled Python, Git or terminal commands. This is a runtime target requiring calibration, not an already demonstrated duration or a hard guarantee. The full adaptive suite and custom tuning diagnostics are not mandatory participant workloads.
+
 ## Supported environments
 Initial target: native macOS arm64, native Windows x86-64, Linux x86-64 (including WSL2 as a separately labeled environment). Use Python 3.12 initially, isolated uv environments, committed dependency lock, double precision (float64/complex128). Record actual library/BLAS/FFT versions and architecture. Quantum chemistry is an optional extra; unsupported dependencies must yield a clear skip, never a zero score. GPU and C++ backends follow the CPU reference implementation. No required proprietary software.
 
