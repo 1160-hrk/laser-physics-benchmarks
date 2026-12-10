@@ -30,6 +30,10 @@ def load_config(path):
         raw=stream.read(65537)
     require(len(raw)<=65536,"configuration too large")
     cfg=json.loads(raw)
+    return cfg,configured_client(cfg,path.parent)
+
+
+def configured_client(cfg,base):
     require(isinstance(cfg,dict) and set(cfg)==FIELDS,"invalid administrator configuration")
     for key in ("certificate_sha256","lock_sha256","reference_bundle_sha256","series_sha256"):
         require(isinstance(cfg[key],str) and SHA.fullmatch(cfg[key]),"invalid configured digest")
@@ -53,14 +57,14 @@ def load_config(path):
     require(repo.scheme=="https" and repo.hostname and not repo.username and repo.password is None
             and not repo.query and not repo.fragment and repo.path.endswith(".git"),
             "administrator-approved HTTPS Git repository required")
-    certificate=path.parent/cfg["certificate"]
+    certificate=Path(base)/cfg["certificate"]
     with certificate.open("rb") as stream:
         pem=stream.read(65537)
     require(0<len(pem)<=65536 and sha256(pem).hexdigest()==cfg["certificate_sha256"],
             "certificate digest mismatch")
     context=ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     context.load_verify_locations(cadata=pem.decode("ascii"))
-    return cfg,Client(cfg["server"],context=context,source_networks=nets)
+    return Client(cfg["server"],context=context,source_networks=nets)
 
 
 def check_board(board,cfg):
