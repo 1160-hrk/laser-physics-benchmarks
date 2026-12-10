@@ -44,6 +44,9 @@ def main(argv=None):
     native.add_argument("--profile", choices=("standard", "extended"), default="standard")
     native.add_argument("--output-dir", type=Path, required=True)
     native.add_argument("--timeout", type=positive_int, default=300)
+    hierarchy = sub.add_parser("memory-hierarchy", help="unscored memory latency and working-set diagnostics")
+    hierarchy.add_argument("--output-dir",type=Path,required=True)
+    hierarchy.add_argument("--compiler",choices=("auto","cc","clang","gcc","cl"),default="auto")
     memory = sub.add_parser("memory-capacity", help="candidate aggregate logical memory bandwidth")
     memory.add_argument("--profile", choices=("standard", "extended"), default="standard")
     memory.add_argument("--output-dir", type=Path, required=True)
@@ -425,6 +428,14 @@ def main(argv=None):
         from .cpu_scope import describe_cpu_scope
         print(json.dumps(describe_cpu_scope(), indent=2))
         return 0
+    if args.command=="memory-hierarchy":
+        from .memory_hierarchy import run_memory_hierarchy
+        try:
+            result=run_memory_hierarchy(args.output_dir,args.compiler)
+        except (ValueError,OSError) as exc:
+            p.error(str(exc))
+        print(f"Memory hierarchy report: {args.output_dir / 'memory-hierarchy.json'}")
+        return 130 if result["state"]=="interrupted" else 0 if result["state"] in ("completed","partial") else 1
     if args.command=="memory-capacity":
         from .memory_capacity import run_memory_capacity
         try:
