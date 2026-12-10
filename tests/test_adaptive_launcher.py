@@ -48,6 +48,7 @@ class AdaptiveLauncherTests(unittest.TestCase):
         self.assertEqual(self.flow(), 0)
         self.client.preview.assert_called_once_with(self.raw, "Machine")
         self.client.confirm.assert_called_once_with("ticket")
+        self.assertTrue((self.root/"workload-guidance.html").is_file())
 
     def test_cancel_and_mismatch(self):
         self.assertEqual(self.flow(""), 0)

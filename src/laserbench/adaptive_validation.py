@@ -158,7 +158,8 @@ def replay_search(initial, limit, physical, trial, higher=True):
             valid.append({"parallelism": n, "value": median(samples), "samples": samples})
     if not valid:
         return None
-    return min(valid, key=lambda r: (-r["value"] if higher else r["value"], r["parallelism"]))
+    best = min(valid, key=lambda r: (-r["value"] if higher else r["value"], r["parallelism"]))
+    return {**best, "confirmations": valid}
 
 
 def inspect_archive(raw, *, approved_commit, approved_lock):
