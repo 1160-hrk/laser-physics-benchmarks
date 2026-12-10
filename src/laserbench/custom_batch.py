@@ -54,9 +54,10 @@ def valid_job(case,row,threads):
 
 
 def measure(case,p,t,jobs,timeout,journal,*,cpu,memory=available_memory,
-            pool_factory=WarmPool,stopped=lambda:False):
+            pool_factory=WarmPool,stopped=lambda:False,job_limit=MAX_JOBS):
     if (not all(type(x) is int and x>0 for x in (p,t,jobs,cpu,timeout))
-            or p*t>cpu or p>jobs or jobs>MAX_JOBS):
+            or type(job_limit) is not int or not 1<=job_limit<=max(MAX_JOBS,5*cpu)
+            or p*t>cpu or p>jobs or jobs>job_limit):
         raise ValueError("invalid finite batch resource policy")
     available=memory()
     per=case.estimated_bytes+WORKER_HEADROOM
