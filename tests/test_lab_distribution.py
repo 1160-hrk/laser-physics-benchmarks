@@ -87,6 +87,20 @@ class DistributionTests(unittest.TestCase):
             self.package()
         self.assertEqual(digest,sha256(self.out.read_bytes()).hexdigest())
 
+    def test_default_ca_package_contains_no_leaf_certificate(self):
+        self.cfg.pop("certificate")
+        self.cfg.pop("certificate_sha256")
+        self.cfg["tls_trust"]="default-ca"
+        self.package()
+        with ZipFile(self.out) as archive:
+            self.assertNotIn("LaserBench/lab-cert.pem",archive.namelist())
+            cfg=json.loads(archive.read("LaserBench/lab-config.json"))
+            self.assertNotIn("certificate",cfg)
+            self.assertEqual(cfg["tls_trust"],"default-ca")
+            manifest=json.loads(archive.read("LaserBench/distribution.json"))
+            self.assertIsNone(manifest["certificate_sha256"])
+            self.assertEqual(manifest["tls_trust"],"default-ca")
+
     def test_mac_executable_modes(self):
         self.package("macos-arm64")
         with ZipFile(self.out) as archive:
