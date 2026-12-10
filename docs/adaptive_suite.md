@@ -12,8 +12,8 @@ The fixed plan is: 16 Standard serial cases (three repeats and one warmup),
 adaptive QD02 Quick fixed-job process throughput, and the revision-3 adaptive native
 GEMM/eigh/FFT and aggregate memory-bandwidth measurements at both Standard
 and Extended sizes. Each profile remains a separate metric.
-Suite revision 3 pins the native confirmation and execution eligibility protocol documented in
-native_capacity.md; prior suite revisions 1 and 2 archives are not accepted. The default
+Suite revision 4 pins native revision 3 and fixed QD02 process evidence revision 1;
+prior suite revisions 1 through 3 archives are not accepted. The default
 does not include chemistry, GPU or an endurance thermal-equilibrium score.
 
 The manifest records each stage, validity count where available, CPU scope,

@@ -5,6 +5,7 @@ from pathlib import Path
 from time import perf_counter
 
 from .capacity import run_capacity
+from .process_evidence import PROCESS_PROTOCOL
 from .comparison import identity, single_metric
 from .cpu_scope import describe_cpu_scope
 from .environment import metadata
@@ -57,7 +58,7 @@ def run_adaptive_suite(output_dir, timeout=1800, *,
                  "core_threads": 1, "core_repeats": 3, "core_warmup": True,
                  "native_profiles": list(PROFILES), "memory_profiles": list(PROFILES),
                  "native_protocol": NATIVE_PROTOCOL,
-                 "process_case": "QD02/quick",
+                 "process_case": "QD02/quick", "process_evidence_protocol":PROCESS_PROTOCOL,
                  "core_native_timeout_s": timeout,
                  "process_worker_timeout_s": timeout,
                  "memory_trial_timeout_s": 300},

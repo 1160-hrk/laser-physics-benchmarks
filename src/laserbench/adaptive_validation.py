@@ -24,6 +24,7 @@ from .registry import cases, get_case
 from .release_review import environment_review
 from .parallel import WORKER_HEADROOM
 from .measurement_policy import SUITE_REVISION
+from .process_evidence import metric as process_metric, PROCESS_PROTOCOL, CAPACITY_REVISION
 
 MAX_ARCHIVE = 32 * 1024**2
 MAX_EXPANDED = 128 * 1024**2
@@ -194,6 +195,7 @@ def inspect_archive(raw, *, approved_commit, approved_lock):
             and plan["native_protocol"] == NATIVE_PROTOCOL
             and plan["memory_profiles"] == ["standard", "extended"]
             and plan["process_case"] == "QD02/quick"
+            and plan["process_evidence_protocol"] == PROCESS_PROTOCOL
             and plan["memory_trial_timeout_s"] == TRIAL_TIMEOUT,
             "incompatible measurement plan")
     timeout = plan["core_native_timeout_s"]
@@ -232,14 +234,15 @@ def inspect_archive(raw, *, approved_commit, approved_lock):
 
     def process_value():
         report = files["process/capacity.json"]
-        checked_policy(report, "cpu-capacity-candidate", env)
+        checked_policy(report, "cpu-capacity-candidate", env, CAPACITY_REVISION)
         case = get_case("QD02", "quick")
         require(identity(report["case"]) == identity(case.metadata())
                 and report["cpu_limit"] == limit and report["timeout_s"] == timeout
                 and report["screen_seconds"] == SCREEN_SECONDS
                 and report["confirm_seconds"] == CONFIRM_SECONDS
                 and report["confirm_repeats"] == CONFIRM_REPEATS
-                and report["timed_scope"] == "warm-job-batch-wall-v1",
+                and report["timed_scope"] == "warm-job-batch-wall-v1"
+                and report["process_evidence_protocol"]==PROCESS_PROTOCOL,
                 "process protocol mismatch")
         feasible = checked_limit(report["feasible_worker_limit"], limit)
         admit = report["initial_admission"]
@@ -264,7 +267,10 @@ def inspect_archive(raw, *, approved_commit, approved_lock):
                     "process trial mismatch")
             config = index_configs(raw)
             require(set(config) == {str(n)}, "unexpected configuration")
-            value, workers, _ = parallel_metric(raw, config[str(n)])
+            value, workers, _ = process_metric(raw, config[str(n)])
+            if value is not None:
+                require(config[str(n)]["segments"][0]["admission"]["cpu_limit"]==limit,
+                        "trial CPU scope mismatch")
             return value if workers == n else None
         return replay_search(worker_grid(feasible, physical), feasible, physical, trial)
     metric("process/QD02", "jobs/s", "higher", process_value)

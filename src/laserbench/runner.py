@@ -119,7 +119,7 @@ def run(cases, **kwargs):
             "cases": [run_case(c, **kwargs) for c in cases]}
 
 
-def save_json(data, path):
+def save_json(data, path, *, indent=2):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = None
@@ -127,7 +127,7 @@ def save_json(data, path):
         with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8",
                                          dir=path.parent, delete=False) as out:
             temp = Path(out.name)
-            json.dump(data, out, indent=2, allow_nan=False)
+            json.dump(data, out, indent=indent, separators=(",",":") if indent is None else None, allow_nan=False)
             out.write("\n")
         os.replace(temp, path)
     finally:

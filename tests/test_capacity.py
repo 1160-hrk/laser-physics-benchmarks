@@ -23,7 +23,7 @@ class CapacityTests(unittest.TestCase):
 
     def test_search_and_confirmation(self):
         calls = []
-        def execute(mode, case, options, target, timeout, output, engine):
+        def execute(mode, case, options, target, timeout, output, engine, evidence=False):
             self.assertEqual((mode, case.id, case.profile, engine),
                              ("endurance", "QD02", "quick", "warm"))
             n = int(options[0])
@@ -46,7 +46,7 @@ class CapacityTests(unittest.TestCase):
 
     def test_memory_limit_and_invalid_trials(self):
         calls = []
-        def execute(mode, case, options, target, timeout, output, engine):
+        def execute(mode, case, options, target, timeout, output, engine, evidence=False):
             calls.append(int(options[0]))
             return {"configurations": [{"segments": [], "valid_jobs": 0}]}
         with TemporaryDirectory() as tmp, patch("laserbench.capacity.parallel_metric",

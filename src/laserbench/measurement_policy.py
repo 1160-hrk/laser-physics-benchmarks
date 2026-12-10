@@ -1,7 +1,7 @@
 """Shared fixed-suite eligibility policy, not proof of actual thread residency."""
 from .comparison import positive
 
-SUITE_REVISION=3
+SUITE_REVISION=4
 FFT_CASES=frozenset(("NM04","NL01","NL02","OP02","OP03","LS02","LS03"))
 
 

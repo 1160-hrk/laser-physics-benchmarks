@@ -62,7 +62,7 @@ def main():
         with threadpool_limits(limits=a.threads):
             with redirect_stdout(sys.stderr):
                 warmup=_execute(base,1,False,True)
-            if a.case in ("NM01","NM02","NM04") or a.profile=="custom-tdse":
+            if a.case in ("NM01","NM02","NM04") or a.profile=="custom-tdse" or (a.case=="QD02" and a.profile=="quick" and a.fixed):
                 warmup["case"]=base.metadata()
             emit({"event":"ready","warmup":warmup,"compute_pid":os.getpid()})
             if warmup.get("status")!="passed":

@@ -11,6 +11,7 @@ from laserbench.parallel import WORKER_HEADROOM
 from laserbench.release_review import PACKAGE_PINS
 from laserbench.runner import save_json
 from laserbench.measurement_policy import FFT_CASES
+from laserbench.process_evidence import COLUMNS,PROCESS_PROTOCOL
 
 COMMIT = "a"*40
 
@@ -40,23 +41,36 @@ def make_archive(root, *, partial=False, factor=1.0, cpus=2):
         if partial and case.id == "NM02" and case.profile == "extended":
             row.update(status="skipped", reason="synthetic_memory_skip")
         return row
-    def parallel(mode, case, options, target, timeout, output, engine):
+    def parallel(mode, case, options, target, timeout, output, engine, evidence=False):
         n = int(options[0])
         count = n * int(target) * 2
         elapsed = float(target) * factor
         elapsed = max(elapsed, float(target))
+        dt=elapsed/(count//n)
+        tol=case.parameters["validation_tol"]
+        warm=serial(case,repeats=1,threads=1,timeout=timeout,warmup=False)
+        warm["times_s"]=[.1]
+        warm["median_s"]=.1
+        warm["checks"]=[{"passed":True,"warmup":False,"solver_success":True,
+                         "tolerance":tol,"state_l2_error":1e-8,"norm_error":1e-9}]
         seg = {"state": "completed", "elapsed_s": elapsed,
                "admission": {"workers": n, "requested_workers": str(n),
                    "resolved_requested_workers": n, "capped": False,
+                   "cpu_limit":cpus,"available_bytes":2**36,"memory_budget_bytes":2**35,
+                   "estimated_bytes_per_worker":case.estimated_bytes+WORKER_HEADROOM,
                    "warm_pool_startup": {"pool_startup_wall_s": 1.,
                      "workers": [{"startup_wall_s": 1.,
-                         "warmup": {"status": "passed", "checks": [{"passed": True}]}}
+                         "warmup": warm}
                          for _ in range(n)]}}}
         config = {"requested_workers": str(n), "complete": True,
                   "uninterrupted_uncapped_valid": True, "valid_jobs": count,
                   "attempted_jobs": count, "counts": {"passed": count},
                   "elapsed_s": elapsed, "valid_jobs_per_s": count/elapsed, "segments": [seg]}
+        config["job_evidence"]={"state":"complete","protocol":PROCESS_PROTOCOL,"columns":COLUMNS,
+             "batches":[{"elapsed_s":dt,"jobs":[[.1,.2,1e-8,1e-9,[1],1] for _ in range(n)]}
+                        for _ in range(count//n)]}
         raw = {"schema_version": 1, "kind": "parallel", "id": "EN02", "revision": 1,
+               "process_evidence_protocol":PROCESS_PROTOCOL,
                "mode": mode, "case": case.metadata(), "variant_scheme": None,
                "target_jobs": None, "target_active_s": float(target), "threads_per_job": 1,
                "timeout_s": timeout, "worker_options": options, "environment": env,

@@ -12,6 +12,7 @@ from laserbench.adaptive_validation import (
 from laserbench.registry import cases
 from laserbench.measurement_policy import FFT_CASES, SUITE_REVISION
 from laserbench.native_capacity import NATIVE_PROTOCOL
+from laserbench.process_evidence import PROCESS_PROTOCOL
 from adaptive_fixture import make_archive
 from laserbench.release_review import PACKAGE_PINS
 
@@ -47,6 +48,7 @@ def fixture(root):
                   "core_repeats": 3, "core_warmup": True,
                   "native_profiles": ["standard", "extended"], "native_protocol": NATIVE_PROTOCOL,
                   "memory_profiles": ["standard", "extended"], "process_case": "QD02/quick",
+                  "process_evidence_protocol":PROCESS_PROTOCOL,
                   "core_native_timeout_s": 1800, "process_worker_timeout_s": 1800,
                   "memory_trial_timeout_s": 300},
          "files": {"core.json": sha256(raw).hexdigest()}}
@@ -118,6 +120,26 @@ class AdaptiveValidationTests(unittest.TestCase):
             self.assertEqual(result["metrics"]["native-standard/NM01"]["parallelism"],1)
             self.assertEqual(result["metrics"]["native-standard/NM04"]["parallelism"],1)
             self.assertEqual(result["valid"],24)
+
+    def test_replay_rejects_bad_job_even_with_valid_summary(self):
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp)/"fixture"
+            _,lock,_=make_archive(root)
+            manifest=json.loads((root/"manifest.json").read_text())
+            for name in list(manifest["files"]):
+                if name.startswith("process/confirm-2-"):
+                    path=root/name
+                    obj=json.loads(path.read_text())
+                    obj["configurations"][0]["job_evidence"]["batches"][0]["jobs"][0][2]=1.
+                    data=json.dumps(obj).encode()
+                    path.write_bytes(data)
+                    manifest["files"][name]=sha256(data).hexdigest()
+            (root/"manifest.json").write_text(json.dumps(manifest),encoding="utf-8")
+            out=root/"bad-job.zip"
+            pack_directory(root,out)
+            result=inspect_archive(out.read_bytes(),approved_commit=COMMIT,approved_lock=lock)
+            self.assertEqual(result["metrics"]["process/QD02"]["parallelism"],1)
+            self.assertEqual(result["valid"],25)
 
     def test_replay_selects_confirmed_median(self):
         calls = []

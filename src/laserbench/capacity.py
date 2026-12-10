@@ -6,7 +6,7 @@ A search estimates a good worker count; independent repeats estimate its rate.
 from pathlib import Path
 from statistics import median
 
-from .comparison import parallel_metric
+from .process_evidence import metric as parallel_metric, CAPACITY_REVISION, PROCESS_PROTOCOL
 from .parallel import admission, run_parallel, cpu_limit
 from .registry import get_case
 from .runner import save_json
@@ -57,7 +57,8 @@ def run_capacity(output_dir, timeout=300, *, environment=metadata,
     directory = Path(output_dir)
     directory.mkdir(parents=True, exist_ok=False)
     report = {
-        "kind": "cpu-capacity-candidate", "revision": 1, "scored": False,
+        "kind": "cpu-capacity-candidate", "revision": CAPACITY_REVISION, "scored": False,
+        "process_evidence_protocol":PROCESS_PROTOCOL,
         "case": case.metadata(), "environment": env, "cpu_limit": cpu,
         "initial_admission": resources, "feasible_worker_limit": limit,
         "screen_seconds": SCREEN_SECONDS, "confirm_seconds": CONFIRM_SECONDS,
@@ -71,7 +72,7 @@ def run_capacity(output_dir, timeout=300, *, environment=metadata,
         name = f"{phase}-{n}-{index}.json"
         print(f"Capacity {phase}: {n} workers, {seconds} active seconds", flush=True)
         raw = execute("endurance", case, [str(n)], seconds, timeout,
-                      directory / name, engine="warm")
+                      directory / name, engine="warm", evidence=True)
         row = raw["configurations"][0]
         rate, workers, reason = parallel_metric(raw, row)
         record = {"phase": phase, "requested_workers": n,
