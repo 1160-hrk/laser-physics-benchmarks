@@ -53,6 +53,14 @@ def main(argv=None):
     sub.add_parser("cpu-scope", help="report observed CPU coverage limits")
     pilot = sub.add_parser("participant-pilot",help="short local participant calibration (not ranked)")
     pilot.add_argument("--output-dir",type=Path,required=True)
+    pp = sub.add_parser("participant-pack",help="package short pilot raw evidence")
+    pp.add_argument("directory",type=Path)
+    pp.add_argument("--output",type=Path,required=True)
+    pi = sub.add_parser("participant-inspect",help="replay short pilot raw evidence")
+    pi.add_argument("archive",type=Path)
+    pi.add_argument("--commit",required=True)
+    pi.add_argument("--lock-sha256",required=True)
+    pi.add_argument("--output",type=Path,required=True)
     adaptive = sub.add_parser("adaptive-benchmark", help="integrated fresh-series CPU candidate")
     adaptive.add_argument("--output-dir", type=Path, required=True)
     adaptive.add_argument("--timeout", type=positive_int, default=1800)
@@ -559,6 +567,22 @@ def main(argv=None):
             print("Recommended: "+str(recommendation["recommended"]["parallelism"])+" requested threads")
         print(f"Local tuning report: {args.output_dir / 'custom-tuning.json'}")
         return 130 if result["state"]=="interrupted" else 0 if result["state"]=="completed" else 1
+    if args.command in ("participant-pack","participant-inspect"):
+        from .participant_validation import pack,inspect,MAX_ARCHIVE
+        try:
+            if args.command=="participant-pack":
+                pack(args.directory,args.output)
+            else:
+                with args.archive.open("rb") as stream:
+                    result=inspect(stream.read(MAX_ARCHIVE+1),approved_commit=args.commit,
+                                   approved_lock=args.lock_sha256)
+                if args.output.exists():
+                    raise ValueError("output already exists")
+                save_json(result,args.output)
+                print(f"Validated {result['valid']}/{result['expected']} pilot metrics (not ranked)")
+        except (OSError,ValueError,KeyError,TypeError) as exc:
+            p.error(str(exc))
+        return 0
     if args.command=="participant-pilot":
         from .participant_pilot import run_pilot
         try:

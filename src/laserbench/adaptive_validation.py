@@ -62,14 +62,14 @@ def parse_json(raw):
     return obj
 
 
-def read_archive(raw):
+def read_archive(raw, *, name_pattern=NAME):
     require(isinstance(raw, bytes) and len(raw) <= MAX_ARCHIVE,
             "archive exceeds compressed limit")
     with ZipFile(BytesIO(raw)) as z:
         infos = z.infolist()
         names = [i.filename for i in infos]
         require(1 <= len(names) <= MAX_MEMBERS and len(names) == len(set(names))
-                and "manifest.json" in names and all(NAME.fullmatch(n) for n in names),
+                and "manifest.json" in names and all(name_pattern.fullmatch(n) for n in names),
                 "invalid archive member list")
         require(all(not i.is_dir() and not i.flag_bits & 1
                     and i.compress_type in (ZIP_STORED, ZIP_DEFLATED)
