@@ -178,11 +178,19 @@ def build(config,tools_zip,tools_sha256,target,commit,output,*,root=ROOT,source_
                         add_bytes(out,prefix+"lab-cert.pem",cert)
                         add_bytes(out,prefix+name,script.replace("\n","\r\n").encode() if target.startswith("windows")
                                   else script.encode(),executable=True)
+                        view_name=name.replace("Start LaserBench","View Rankings")
+                        view_script=script.replace("scripts/lab_measure.py --config",
+                                                   "scripts/lab_measure.py --ranking-only --config")
+                        require(view_script!=script,"ranking viewer command missing")
+                        add_bytes(out,prefix+view_name,view_script.replace("\n","\r\n").encode()
+                                  if target.startswith("windows") else view_script.encode(),executable=True)
                         add_bytes(out,prefix+"READ ME.txt",(
                             "Extract the entire ZIP. Connect to the named lab network.\n"
                             "Double-click "+name+". Enter a machine name and START.\n"
                             "Allow about 10 minutes, plus first-time setup; slower computers may take longer.\n"
                             "Plug in and keep the computer awake. Results stay local and are registered after validation.\n"
+                            "Double-click "+view_name+" to refresh rankings without running a measurement.\n"
+                            "Ranking opens as a local HTML snapshot; no browser certificate installation.\n"
                             "Do not bypass OS security warnings. Contact the administrator if launch fails.\n").encode())
                         add_bytes(out,prefix+"distribution.json",json.dumps({
                             "schema_version":1,"target":target,"launcher_commit":commit,
