@@ -71,7 +71,8 @@ def rk4_reference(n,bandwidth,duration,coupling,steps):
         a=-1j*coupling*(.6+.4*math.cos(2*math.pi*t/duration))
         out=np.zeros_like(v)
         out[:-1]=a*phase.conjugate()*v[1:]
-        out[1:]=a*phase*v[:-1]
+        # Interior sites receive both neighbors; do not overwrite the upper band.
+        out[1:]+=a*phase*v[:-1]
         return out
     snapshots=[]
     for i in range(steps):
