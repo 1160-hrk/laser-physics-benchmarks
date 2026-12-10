@@ -43,10 +43,15 @@ def make_archive(root, *, partial=False, factor=1.0, cpus=2):
         return row
     def parallel(mode, case, options, target, timeout, output, engine, evidence=False):
         n = int(options[0])
-        count = n * int(target) * 2
-        elapsed = float(target) * factor
-        elapsed = max(elapsed, float(target))
-        dt=elapsed/(count//n)
+        # A slower synthetic worker completes fewer full batches before
+        # crossing the same fixed active-time target.
+        dt=factor/2
+        elapsed=0.
+        batches=0
+        while elapsed<target:
+            elapsed+=dt
+            batches+=1
+        count=n*batches
         tol=case.parameters["validation_tol"]
         warm=serial(case,repeats=1,threads=1,timeout=timeout,warmup=False)
         warm["times_s"]=[.1]
