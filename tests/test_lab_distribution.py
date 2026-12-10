@@ -89,6 +89,19 @@ class DistributionTests(unittest.TestCase):
             self.package()
         self.assertEqual(digest,sha256(self.out.read_bytes()).hexdigest())
 
+    def test_adaptive_package_requires_new_source_and_accurate_message(self):
+        self.cfg["reference_archive_sha256"]="c"*64
+        with self.assertRaises(ValueError):
+            self.package()
+        names=("src/laserbench/__init__.py","scripts/lab_measure.py","pyproject.toml","uv.lock",
+               "README.md","LICENSE",*dist.ADAPTIVE_SOURCE)
+        self.package(source=zipped([file(n) for n in names]))
+        with ZipFile(self.out) as archive:
+            script=archive.read("LaserBench/Start LaserBench.cmd")
+            self.assertNotIn(b"Allow about 10 minutes",script)
+            self.assertIn(b"duration varies",script)
+            self.assertEqual(json.loads(archive.read("LaserBench/distribution.json"))["protocol"],"adaptive-v2")
+
     def test_mac_executable_modes(self):
         self.package("macos-arm64")
         with ZipFile(self.out) as archive:

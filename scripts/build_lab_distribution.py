@@ -162,6 +162,31 @@ def copy_members(src,out,files,prefix):
             shutil.copyfileobj(r,w,1024*1024)
 
 
+ADAPTIVE_SOURCE = (
+    "src/laserbench/adaptive_client.py", "src/laserbench/adaptive_snapshot.py",
+    "src/laserbench/adaptive_store.py", "src/laserbench/adaptive_validation.py",
+    "src/laserbench/adaptive_suite.py",
+)
+
+
+def check_adaptive_source(cfg, files):
+    if "reference_archive_sha256" in cfg:
+        require(all(p in files for p in ADAPTIVE_SOURCE), "adaptive launcher source incomplete")
+
+
+def adaptive_script(cfg, script):
+    if "reference_archive_sha256" in cfg:
+        return script.replace("Allow about 10 minutes for measurement, plus first-time setup.",
+                              "Adaptive measurement duration varies; no fixed estimate yet.")
+    return script
+
+
+def measurement_note(cfg):
+    return ("Adaptive measurement duration depends on the hardware; no fixed estimate yet."
+            if "reference_archive_sha256" in cfg else
+            "Allow about 10 minutes, plus first-time setup; slower computers may take longer.")
+
+
 def build(config,tools_zip,tools_sha256,target,commit,output,*,root=ROOT,source_archive=archive_source):
     require(target in TARGETS,"unsupported target")
     require(re.fullmatch(r"[0-9a-f]{64}",tools_sha256),"pin the vetted tools ZIP digest")
@@ -174,6 +199,7 @@ def build(config,tools_zip,tools_sha256,target,commit,output,*,root=ROOT,source_
             and b"PRIVATE KEY" not in cert,"only the verified public certificate is allowed")
     cfg={**cfg,"certificate":"lab-cert.pem"}
     name,script,required=TARGETS[target]
+    script=adaptive_script(cfg,script)
     output=Path(output)
     require(not output.exists(),"output already exists")
     with Path(tools_zip).open("rb") as stream:
@@ -184,6 +210,7 @@ def build(config,tools_zip,tools_sha256,target,commit,output,*,root=ROOT,source_
         with ZipFile(stream) as tools,ZipFile(BytesIO(source_archive(root,commit))) as source:
             tool_files=checked_members(tools)
             source_files=checked_members(source)
+            check_adaptive_source(cfg,source_files)
             for path in required:
                 require(path.casefold() in tool_files and tool_files[path.casefold()][0].filename==path,
                         "missing platform executable: "+path)
@@ -215,8 +242,8 @@ def build(config,tools_zip,tools_sha256,target,commit,output,*,root=ROOT,source_
                                   if target.startswith("windows") else view_script.encode(),executable=True)
                         add_bytes(out,prefix+"READ ME.txt",(
                             "Extract the entire ZIP. Connect to the named lab network.\n"
-                            "Double-click "+name+". Enter a machine name and START.\n"
-                            "Allow about 10 minutes, plus first-time setup; slower computers may take longer.\n"
+                            "Double-click "+name+". Enter a machine name and START.\n"+
+                            measurement_note(cfg)+"\n"+
                             "Plug in and keep the computer awake. Results stay local and are registered after validation.\n"
                             "Double-click "+view_name+" to refresh rankings without running a measurement.\n"
                             "Ranking opens as a local HTML snapshot; no browser certificate installation.\n"
@@ -224,6 +251,7 @@ def build(config,tools_zip,tools_sha256,target,commit,output,*,root=ROOT,source_
                         add_bytes(out,prefix+"distribution.json",json.dumps({
                             "schema_version":1,"target":target,"launcher_commit":commit,
                             "measurement_commit":cfg["measurement_commit"],"tools_sha256":tools_sha256,
+                            "protocol":"adaptive-v2" if "reference_archive_sha256" in cfg else "legacy-v1",
                             "certificate_sha256":cfg["certificate_sha256"]},indent=2).encode())
             except BaseException:
                 if created:
