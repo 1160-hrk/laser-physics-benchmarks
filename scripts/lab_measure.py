@@ -15,7 +15,8 @@ from urllib.parse import urlsplit
 import webbrowser
 
 from laserbench.comparison import require
-from laserbench.leaderboard import checked_alias, inspect_bundle_bytes, MAX_ZIP, render_html
+from laserbench.leaderboard import checked_alias, inspect_bundle_bytes, MAX_ZIP
+from laserbench.ranking_snapshot import render_snapshot
 from laserbench.managed_client import Client
 
 SHA=re.compile(r"[0-9a-f]{64}")
@@ -85,15 +86,7 @@ def show_ranking(cfg,client,root,*,open_browser=webbrowser.open):
     board=client.board()
     check_board(board,cfg)
     stamp=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
-    body=render_html(board)
-    # The existing renderer escapes all data. Add a restrictive offline CSP
-    # and distinguish an on-demand snapshot from the live server.
-    body=body.replace('<meta charset="utf-8">','<meta charset="utf-8">'
-        '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; '
-        'base-uri \'none\'; form-action \'none\'">',1)
-    body=body.replace("<h1>Local leaderboard preview</h1>",
-        "<h1>LaserBench ranking</h1><p>Snapshot retrieved "+stamp+
-        ". To refresh, launch View Rankings again.</p>",1)
+    body=render_snapshot(board,stamp)
     root=Path(root).resolve()
     root.mkdir(parents=True,exist_ok=True)
     directory=Path(mkdtemp(prefix="ranking-",dir=root))
