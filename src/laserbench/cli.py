@@ -72,6 +72,17 @@ def main(argv=None):
     tdse.add_argument("--timeout",type=int,default=300)
     tdse.add_argument("--methods",nargs="+",choices=("dop853-csr","dop853-dense","dop853-stencil","radau-csc","radau-dense"))
     tdse.add_argument("--output-dir",type=Path,required=True)
+    joint = sub.add_parser("tdse-tune",help="budget-aware joint TDSE method/thread tuning")
+    joint.add_argument("--n",type=int,required=True)
+    joint.add_argument("--bandwidth",type=float,default=60.)
+    joint.add_argument("--duration",type=float,default=40.)
+    joint.add_argument("--model",choices=("driven-open-chain-v1","noncommuting-chain-v1"),default="noncommuting-chain-v1")
+    joint.add_argument("--coupling",type=float,default=1.)
+    joint.add_argument("--objective",choices=("compute_s","setup_plus_compute_s"),default="compute_s")
+    joint.add_argument("--budget",type=int,default=600)
+    joint.add_argument("--timeout",type=int,default=120)
+    joint.add_argument("--methods",nargs="+",choices=("dop853-csr","dop853-dense","dop853-stencil","radau-csc","radau-dense"))
+    joint.add_argument("--output-dir",type=Path,required=True)
     forecast = sub.add_parser("custom-forecast",help="local unscored homogeneous batch completion forecast")
     forecast.add_argument("--case",choices=("NM01","NM02","NM04"),required=True)
     forecast.add_argument("--n",type=int,required=True)
@@ -455,6 +466,20 @@ def main(argv=None):
         except (ValueError, OSError, TypeError, KeyError, BadZipFile,
                 OverflowError, RecursionError, zlib.error) as exc:
             p.error(str(exc))
+    if args.command=="tdse-tune":
+        from .tdse_joint import tune_joint
+        from .tdse_tuning import METHODS
+        try:
+            result=tune_joint(args.n,args.bandwidth,args.duration,args.output_dir,
+                     model=args.model,coupling=args.coupling,objective=args.objective,
+                     budget=args.budget,timeout=args.timeout,methods=tuple(args.methods or METHODS))
+        except (ValueError,OSError) as exc:
+            p.error(str(exc))
+        if result["recommendation"]:
+            for label,r in result["recommendation"].items():
+                print(f"{label}: {r['method']}, {r['requested_threads']} requested threads")
+        print(f"Local joint tuning report: {args.output_dir / 'tdse-joint.json'}")
+        return 130 if result["state"]=="interrupted" else 0 if result["state"] in ("completed","partial") else 1
     if args.command=="tdse-methods":
         from .tdse_tuning import compare_tdse,METHODS
         try:
