@@ -41,6 +41,10 @@ def main(argv=None):
     native.add_argument("--profile", choices=("standard", "extended"), default="standard")
     native.add_argument("--output-dir", type=Path, required=True)
     native.add_argument("--timeout", type=positive_int, default=300)
+    memory = sub.add_parser("memory-capacity", help="candidate aggregate logical memory bandwidth")
+    memory.add_argument("--profile", choices=("standard", "extended"), default="standard")
+    memory.add_argument("--output-dir", type=Path, required=True)
+    sub.add_parser("cpu-scope", help="report observed CPU coverage limits")
     r = sub.add_parser("run")
     r.add_argument("--profile", default="smoke",
                    choices=("smoke", "quick", "standard", "extended"))
@@ -345,6 +349,23 @@ def main(argv=None):
             return 0 if not board["excluded"] else 2
         except (ValueError,OSError,TypeError,KeyError,AttributeError,OverflowError,BadZipFile,RuntimeError,RecursionError,EOFError,zlib.error) as exc:
             p.error(str(exc))
+    if args.command=="cpu-scope":
+        from .cpu_scope import describe_cpu_scope
+        print(json.dumps(describe_cpu_scope(), indent=2))
+        return 0
+    if args.command=="memory-capacity":
+        from .memory_capacity import run_memory_capacity
+        try:
+            result = run_memory_capacity(args.output_dir, args.profile)
+        except KeyboardInterrupt:
+            return 130
+        except (ValueError, OSError) as exc:
+            p.error(str(exc))
+        best = result["best_confirmed"]
+        if best is not None:
+            print(f"Best observed logical bandwidth: {best['median_bandwidth_bytes_s']/1e9:.3f} GB/s at {best['workers']} workers")
+        print(f"Memory capacity report: {args.output_dir / 'memory-capacity.json'}")
+        return 0 if best is not None else 1
     if args.command=="native-capacity":
         from .native_capacity import run_native_capacity
         try:
