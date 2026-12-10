@@ -33,7 +33,11 @@ class SnapshotTests(unittest.TestCase):
             self.assertIn("Candidate &lt;script&gt;",page)
             self.assertNotIn("<script>",page)
             self.assertNotIn('href="https:',page)
-            self.assertIn("<details><summary>Technical details",page)
+            self.assertIn('<details class="subsection"><summary>Technical details',page)
+            self.assertIn('<section class="panel primary"><h2>Core performance',page)
+            self.assertIn('<section class="secondary"><h2>Parallel throughput',page)
+            self.assertIn('<details class="subsection" id="categories"><summary>Performance by workload',page)
+            self.assertNotIn('<details open',page)
             self.assertIn(board["lock_sha256"],page)
             first=page.split("<h2>Core performance</h2>",1)[1].split("<h2>Parallel throughput</h2>",1)[0]
             second=page.split("<h2>Parallel throughput</h2>",1)[1].split('id="categories"',1)[0]
