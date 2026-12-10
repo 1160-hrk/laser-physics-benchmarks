@@ -66,6 +66,8 @@ def run_case(case, repeats=3, threads=1, timeout=300, warmup=True, isolate_inter
                 "--tdse-bandwidth",str(case.parameters["bandwidth"]),
                 "--tdse-duration",str(case.parameters["duration"]),
                 "--tdse-method",case.parameters["method"]]
+        if "model" in case.parameters:
+            cmd += ["--tdse-model",case.parameters["model"],"--tdse-coupling",str(case.parameters["coupling"])]
     if diagnostic:
         cmd.append("--chemistry-diagnostic")
     if diagnostic_memory_mb is not None:

@@ -141,19 +141,23 @@ def main():
     p.add_argument("--tdse-bandwidth",type=float)
     p.add_argument("--tdse-duration",type=float)
     p.add_argument("--tdse-method")
+    p.add_argument("--tdse-model")
+    p.add_argument("--tdse-coupling",type=float)
     p.add_argument("--chemistry-diagnostic",action="store_true")
     p.add_argument("--diagnostic-memory-mb",type=int)
     a = p.parse_args()
     try:
         with redirect_stdout(sys.stderr):
-            tdse_options=(a.tdse_bandwidth,a.tdse_duration,a.tdse_method)
+            tdse_options=(a.tdse_bandwidth,a.tdse_duration,a.tdse_method,a.tdse_model,a.tdse_coupling)
             if a.profile!="custom-tdse" and any(x is not None for x in tdse_options):
                 raise ValueError("TDSE options require custom-tdse profile")
             if a.profile=="custom-tdse":
-                from .tdse_tuning import tdse_case
+                from .tdse_tuning import tdse_case, CHAIN
                 if a.case!="QD01" or a.variant is not None or a.chemistry_diagnostic or a.diagnostic_memory_mb is not None or a.custom_side is not None:
                     raise ValueError("incompatible custom TDSE worker options")
-                case=tdse_case(a.custom_n,a.tdse_bandwidth,a.tdse_duration,a.tdse_method)
+                case=tdse_case(a.custom_n,a.tdse_bandwidth,a.tdse_duration,a.tdse_method,
+                               a.tdse_model if a.tdse_model is not None else CHAIN,
+                               a.tdse_coupling if a.tdse_coupling is not None else 1.)
             elif a.profile=="custom":
                 from .custom_tuning import custom_case
                 if a.variant is not None or a.chemistry_diagnostic or a.diagnostic_memory_mb is not None:
