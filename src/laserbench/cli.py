@@ -142,7 +142,7 @@ def main(argv=None):
     fresh_board = fresh_sub.add_parser("board")
     fresh_board.add_argument("--output", type=Path, required=True)
     participant_rank = sub.add_parser("participant-rank",help="administer the separate short participant series")
-    from .participant_store import DEFAULT_DB as PARTICIPANT_DB
+    from .participant_ranking_store import DEFAULT_DB as PARTICIPANT_DB
     participant_rank.add_argument("--db",type=Path,default=PARTICIPANT_DB)
     participant_sub=participant_rank.add_subparsers(dest="fresh_operation",required=True)
     participant_init=participant_sub.add_parser("init")
@@ -459,7 +459,7 @@ def main(argv=None):
             p.error(str(exc))
     if args.command in ("adaptive-rank","participant-rank"):
         if args.command=="participant-rank":
-            from . import participant_store as fresh_store
+            from . import participant_ranking_store as fresh_store
         else:
             from . import adaptive_store as fresh_store
         import sqlite3
