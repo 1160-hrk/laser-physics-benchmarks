@@ -2,6 +2,7 @@
 import argparse
 from datetime import datetime, timezone
 from hashlib import sha256
+from tempfile import mkdtemp
 from ipaddress import ip_address, ip_network
 import json
 from pathlib import Path
@@ -14,7 +15,7 @@ from urllib.parse import urlsplit
 import webbrowser
 
 from laserbench.comparison import require
-from laserbench.leaderboard import checked_alias, inspect_bundle_bytes, MAX_ZIP
+from laserbench.leaderboard import checked_alias, inspect_bundle_bytes, MAX_ZIP, render_html
 from laserbench.managed_client import Client
 
 SHA=re.compile(r"[0-9a-f]{64}")
@@ -71,6 +72,40 @@ def check_board(board,cfg):
             "server no longer matches the administrator-approved measurement series")
 
 
+def show_ranking(cfg,client,root,*,open_browser=webbrowser.open):
+    """Fetch current ranking with the pinned TLS context and render it locally.
+
+    No local listener, remote URL in the browser, or OS trust-store change.
+    The timestamped snapshot is not a live dashboard.
+    """
+    board=client.board()
+    check_board(board,cfg)
+    stamp=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+    body=render_html(board)
+    # The existing renderer escapes all data. Add a restrictive offline CSP
+    # and distinguish an on-demand snapshot from the live server.
+    body=body.replace('<meta charset="utf-8">','<meta charset="utf-8">'
+        '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; '
+        'base-uri \'none\'; form-action \'none\'">',1)
+    body=body.replace("<h1>Local leaderboard preview</h1>",
+        "<h1>LaserBench ranking</h1><p>Snapshot retrieved "+stamp+
+        ". To refresh, launch View Rankings again.</p>",1)
+    root=Path(root).resolve()
+    root.mkdir(parents=True,exist_ok=True)
+    directory=Path(mkdtemp(prefix="ranking-",dir=root))
+    path=directory/"ranking.html"
+    with path.open("x",encoding="utf-8") as stream:
+        stream.write(body)
+    print("Verified ranking snapshot: "+str(path),flush=True)
+    try:
+        opened=open_browser(path.as_uri())
+        if not opened:
+            print("Open the local HTML file manually.")
+    except (OSError,webbrowser.Error):
+        print("Open the local HTML file manually.")
+    return path
+
+
 def run_command(args,cwd,*,capture=False):
     env=os.environ.copy()
     # The launcher and measurement checkout must not share a virtual environment.
@@ -124,7 +159,8 @@ def workflow(cfg,client,root,*,alias=None,ask=input,prepare=prepare_checkout,
     print("Starting authorizes the Standard benchmark and transfer of its complete result ZIP")
     print("to the verified lab server, followed by registration if validation succeeds.")
     print("Results contain hardware/software metadata and timings; use no personal identifiers.")
-    print("The original ZIP remains local. No transfer or registration if validation fails.")
+    print("A local copy of the ZIP is retained. Failed local validation prevents transfer;")
+    print("failed server validation prevents registration.")
     if ask("Type START to measure and register, or press Enter to cancel: ")!="START":
         print("Cancelled; no benchmark or upload.")
         return 0
@@ -147,11 +183,13 @@ def workflow(cfg,client,root,*,alias=None,ask=input,prepare=prepare_checkout,
     result=client.confirm(preview["ticket"])
     require(type(result.get("added")) is bool,"unexpected registration response; check ranking before retrying")
     print("Registered." if result["added"] else "Already registered (duplicate).")
-    print("Ranking: "+cfg["server"]+"/" if not cfg["server"].endswith("/") else "Ranking: "+cfg["server"])
     try:
-        open_browser(cfg["server"])
-    except (OSError,webbrowser.Error):
-        print("Open the ranking URL manually.")
+        show_ranking(cfg,client,root,open_browser=open_browser)
+    except Exception as exc:
+        # A committed registration is not a failed measurement just because
+        # the subsequent read or local display failed.
+        print("Registration completed; ranking display unavailable: "+str(exc),file=sys.stderr)
+        print("Use View Rankings again without repeating the measurement.",file=sys.stderr)
     return 0
 
 
@@ -160,9 +198,15 @@ def main(argv=None):
     p.add_argument("--config",type=Path,required=True,help="trusted administrator-supplied configuration")
     p.add_argument("--workspace",type=Path,default=Path.home()/".laserbench-lab")
     p.add_argument("--alias")
+    p.add_argument("--ranking-only",action="store_true",help="view a fresh verified ranking without measuring")
     args=p.parse_args(argv)
     try:
         cfg,client=load_config(args.config)
+        if args.ranking_only:
+            require(args.alias is None,"--alias is not needed for ranking viewing")
+            print("Connect to "+cfg["network_name"]+" before viewing rankings.",flush=True)
+            show_ranking(cfg,client,args.workspace)
+            return 0
         return workflow(cfg,client,args.workspace,alias=args.alias)
     except KeyboardInterrupt:
         print("Interrupted; retain any local results and check ranking before retrying.",file=sys.stderr)

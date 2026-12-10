@@ -39,7 +39,19 @@ the preview. Failed validation stops registration. Network errors or
 interruption can leave local results or an ambiguous confirmation response:
 check the ranking before retrying; do not assume a failed response means no
 commit. The existing manual client can submit a retained compatible archive.
-Browser opening is best effort; browser trust is independently configured.
+After registration the launcher retrieves a fresh ranking over the same verified
+TLS connection, generates a timestamped local HTML snapshot, and opens its
+file URL in the browser. No browser certificate installation or DNS request
+is needed for viewing the snapshot. If the display fails after a successful
+registration, do not repeat the measurement: use the read-only viewer.
+
+    uv run --locked --python 3.12 python scripts/lab_measure.py --config lab-config.json --ranking-only
+
+This retrieves a current board without measuring or submitting. The HTML
+contains a retrieval timestamp and is not live; run the viewer again to
+refresh. Local snapshots remain in the workspace in separate ranking-* folders
+and should be handled as internal lab data. A directly visited remote HTTPS
+URL still requires browser trust; this workflow deliberately does not open it.
 
 ## Administrator configuration
 

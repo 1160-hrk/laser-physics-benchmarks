@@ -74,6 +74,8 @@ class DistributionTests(unittest.TestCase):
             self.assertIn("LaserBench/tools/git/cmd/git.exe",names)
             self.assertIn("LaserBench/launcher/uv.lock",names)
             self.assertIn("LaserBench/Start LaserBench.cmd",names)
+            self.assertIn("LaserBench/View Rankings.cmd",names)
+            self.assertIn(b"--ranking-only --config",archive.read("LaserBench/View Rankings.cmd"))
             self.assertNotIn("LaserBench/Start LaserBench.command",names)
             cfg=json.loads(archive.read("LaserBench/lab-config.json"))
             self.assertEqual(cfg["certificate"],"lab-cert.pem")
@@ -90,7 +92,8 @@ class DistributionTests(unittest.TestCase):
     def test_mac_executable_modes(self):
         self.package("macos-arm64")
         with ZipFile(self.out) as archive:
-            for n in ("Start LaserBench.command","tools/git/bin/git","tools/uv/uv"):
+            self.assertIn(b"--ranking-only --config",archive.read("LaserBench/View Rankings.command"))
+            for n in ("Start LaserBench.command","View Rankings.command","tools/git/bin/git","tools/uv/uv"):
                 self.assertTrue((archive.getinfo("LaserBench/"+n).external_attr>>16)&0o111)
             self.assertIn(b"lab-config.json",archive.read("LaserBench/Start LaserBench.command"))
 
