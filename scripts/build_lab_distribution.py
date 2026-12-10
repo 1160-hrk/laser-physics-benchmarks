@@ -139,11 +139,13 @@ def build(config,tools_zip,tools_sha256,target,commit,output,*,root=ROOT,source_
     require(re.fullmatch(r"[0-9a-f]{40}",commit),"pin the reviewed launcher commit")
     config=Path(config).resolve()
     cfg,_=load_config(config)
-    cert=(config.parent/cfg["certificate"]).read_bytes()
-    require(sha256(cert).hexdigest()==cfg["certificate_sha256"]
-            and cert.count(b"-----BEGIN CERTIFICATE-----")==1
-            and b"PRIVATE KEY" not in cert,"only the verified public certificate is allowed")
-    cfg={**cfg,"certificate":"lab-cert.pem"}
+    cert=None
+    if cfg.get("tls_trust")!="default-ca":
+        cert=(config.parent/cfg["certificate"]).read_bytes()
+        require(sha256(cert).hexdigest()==cfg["certificate_sha256"]
+                and cert.count(b"-----BEGIN CERTIFICATE-----")==1
+                and b"PRIVATE KEY" not in cert,"only the verified public certificate is allowed")
+        cfg={**cfg,"certificate":"lab-cert.pem"}
     name,script,required=TARGETS[target]
     output=Path(output)
     require(not output.exists(),"output already exists")
@@ -175,7 +177,8 @@ def build(config,tools_zip,tools_sha256,target,commit,output,*,root=ROOT,source_
                         copy_members(source,out,source_files,prefix+"launcher/")
                         copy_members(tools,out,tool_files,prefix+"tools/")
                         add_bytes(out,prefix+"lab-config.json",json.dumps(cfg,ensure_ascii=True,indent=2).encode())
-                        add_bytes(out,prefix+"lab-cert.pem",cert)
+                        if cert is not None:
+                            add_bytes(out,prefix+"lab-cert.pem",cert)
                         add_bytes(out,prefix+name,script.replace("\n","\r\n").encode() if target.startswith("windows")
                                   else script.encode(),executable=True)
                         add_bytes(out,prefix+"READ ME.txt",(
@@ -187,7 +190,8 @@ def build(config,tools_zip,tools_sha256,target,commit,output,*,root=ROOT,source_
                         add_bytes(out,prefix+"distribution.json",json.dumps({
                             "schema_version":1,"target":target,"launcher_commit":commit,
                             "measurement_commit":cfg["measurement_commit"],"tools_sha256":tools_sha256,
-                            "certificate_sha256":cfg["certificate_sha256"]},indent=2).encode())
+                            "tls_trust":cfg.get("tls_trust","pinned-certificate"),
+                            "certificate_sha256":cfg.get("certificate_sha256")},indent=2).encode())
             except BaseException:
                 if created:
                     output.unlink(missing_ok=True)

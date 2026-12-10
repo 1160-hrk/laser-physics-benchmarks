@@ -20,7 +20,7 @@ from time import time
 from laserbench import rank_backup
 from laserbench.release_review import PACKAGE_PINS
 from laserbench.comparison import require
-from laserbench.rank_wsgi import checked_pilot_host
+from laserbench.rank_wsgi import checked_pilot_host, configured_dns_host
 
 MIN_FREE=256*1024*1024
 MIN_CERT_SECONDS=3600
@@ -60,7 +60,9 @@ def check_config(env,uid):
     require(env.get("LASERBENCH_RANKING_HOST")==f"127.0.0.1:{int(port)}","loopback Host required")
     mode=env.get("LASERBENCH_RANKING_MODE","managed")
     require(mode in ("managed","open-lab"),"unknown ranking access mode")
-    checked_pilot_host(env["LASERBENCH_RANKING_HOST"],mode,env.get("LASERBENCH_RANKING_PILOT_HOST",""))
+    pilot=env.get("LASERBENCH_RANKING_PILOT_HOST","")
+    checked_pilot_host(env["LASERBENCH_RANKING_HOST"],mode,pilot)
+    configured_dns_host(env["LASERBENCH_RANKING_HOST"],mode,pilot,env.get("LASERBENCH_RANKING_DNS_HOST",""))
     paths=[]
     for name in ("LASERBENCH_RANKING_DB","LASERBENCH_STAGING_CERT","LASERBENCH_STAGING_KEY"):
         require(bool(env.get(name)),"missing staging file configuration")
@@ -82,7 +84,7 @@ def check_config(env,uid):
     return db,cert,key
 
 
-def check_certificate(cert,key,pilot_ip=None):
+def check_certificate(cert,key,pilot_ip=None,*,dns_name=None):
     # OpenSSL checks the leaf expiry and its IP SAN. This is not client trust
     # validation or full-chain validation; the loopback TLS test supplies that.
     context=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -90,9 +92,15 @@ def check_certificate(cert,key,pilot_ip=None):
     def password():
         raise ValueError("interactive encrypted key not supported in staging")
     context.load_cert_chain(str(cert),str(key),password=password)
-    checks=[["-checkend",str(MIN_CERT_SECONDS)],["-checkip","127.0.0.1"],["-startdate"]]
-    if pilot_ip is not None:
-        checks.append(["-checkip",pilot_ip])
+    checks=[["-checkend",str(MIN_CERT_SECONDS)],["-startdate"]]
+    if dns_name is None:
+        checks.append(["-checkip","127.0.0.1"])
+        if pilot_ip is not None:
+            checks.append(["-checkip",pilot_ip])
+    else:
+        # Public certificates need not and generally cannot cover localhost.
+        # Require an exact DNS SAN, not a common-name fallback or wildcard.
+        checks.append(["-ext","subjectAltName"])
     for args in checks:
         result=subprocess.run(["openssl","x509","-in",str(cert),"-noout",*args],
                               capture_output=True,timeout=10,check=True,
@@ -101,6 +109,10 @@ def check_certificate(cert,key,pilot_ip=None):
             # Some OpenSSL versions return zero even for a mismatch.
             require(("IP "+args[1]+" does match certificate").encode("ascii") in result.stdout,
                     "certificate does not match staging IP")
+        elif args[0]=="-ext":
+            values=" ".join(result.stdout.decode("ascii").splitlines()[1:])
+            require("DNS:"+dns_name in [v.strip().lower().replace("dns:","DNS:",1) for v in values.split(",")],
+                    "certificate lacks exact DNS subject alternative name")
         elif args[0]=="-startdate":
             start=result.stdout.decode("ascii").strip()
             require(start.startswith("notBefore=") and ssl.cert_time_to_seconds(start[10:])<=time(),
@@ -131,7 +143,9 @@ def run(env,uid,*,runtime=version,certificate_check=check_certificate):
     if paths:
         db,cert,key=paths
         pilot=env.get("LASERBENCH_RANKING_PILOT_HOST","")
-        stage("certificate_key_and_expiry",lambda:certificate_check(cert,key,pilot.split(":")[0])
+        dns=env.get("LASERBENCH_RANKING_DNS_HOST","")
+        stage("certificate_key_and_expiry",lambda:certificate_check(cert,key,dns_name=dns.split(":")[0])
+              if dns else certificate_check(cert,key,pilot.split(":")[0])
               if pilot else certificate_check(cert,key))
         def snapshot():
             with TemporaryDirectory(prefix=".ranking-health-",dir=db.parent) as d:

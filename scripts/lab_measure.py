@@ -16,11 +16,13 @@ import webbrowser
 from laserbench.comparison import require
 from laserbench.leaderboard import checked_alias, inspect_bundle_bytes, MAX_ZIP
 from laserbench.managed_client import Client
+from laserbench.network_authority import checked_dns_authority
 
 SHA=re.compile(r"[0-9a-f]{64}")
 COMMIT=re.compile(r"[0-9a-f]{40}")
-FIELDS={"server","certificate","certificate_sha256","network_name","source_networks",
-        "repository","measurement_commit","lock_sha256","reference_bundle_sha256","series_sha256"}
+COMMON={"server","network_name","source_networks","repository","measurement_commit",
+        "lock_sha256","reference_bundle_sha256","series_sha256"}
+FIELDS=COMMON|{"certificate","certificate_sha256"}
 
 
 def load_config(path):
@@ -29,8 +31,11 @@ def load_config(path):
         raw=stream.read(65537)
     require(len(raw)<=65536,"configuration too large")
     cfg=json.loads(raw)
-    require(isinstance(cfg,dict) and set(cfg)==FIELDS,"invalid administrator configuration")
-    for key in ("certificate_sha256","lock_sha256","reference_bundle_sha256","series_sha256"):
+    require(isinstance(cfg,dict),"invalid administrator configuration")
+    default_ca=cfg.get("tls_trust")=="default-ca"
+    require(set(cfg)==(COMMON|{"tls_trust"} if default_ca else FIELDS),
+            "invalid administrator configuration; select default-ca or the legacy pinned certificate")
+    for key in ("lock_sha256","reference_bundle_sha256","series_sha256") + (() if default_ca else ("certificate_sha256",)):
         require(isinstance(cfg[key],str) and SHA.fullmatch(cfg[key]),"invalid configured digest")
     require(isinstance(cfg["measurement_commit"],str) and COMMIT.fullmatch(cfg["measurement_commit"]),
             "full reviewed measurement commit required")
@@ -43,15 +48,22 @@ def load_config(path):
         require(net.version==4 and net.prefixlen>=16 and not net.is_loopback
                 and not net.is_multicast and not net.is_unspecified,"explicit non-loopback IPv4 network required")
     url=urlsplit(cfg["server"])
-    require(url.scheme=="https" and url.port and not url.username and url.password is None
+    require(url.scheme=="https" and url.hostname and not url.username and url.password is None
             and url.path in ("","/") and not url.query and not url.fragment,"explicit HTTPS origin required")
-    address=ip_address(url.hostname)
-    require(address.version==4 and not address.is_loopback and not address.is_unspecified
-            and not address.is_multicast,"explicit lab IPv4 server required")
+    if default_ca:
+        checked_dns_authority(url.netloc)
+    else:
+        address=ip_address(url.hostname)
+        require(url.port and address.version==4 and not address.is_loopback and not address.is_unspecified
+                and not address.is_multicast,"explicit lab IPv4 server required")
     repo=urlsplit(cfg["repository"])
     require(repo.scheme=="https" and repo.hostname and not repo.username and repo.password is None
             and not repo.query and not repo.fragment and repo.path.endswith(".git"),
             "administrator-approved HTTPS Git repository required")
+    if default_ca:
+        context=ssl.create_default_context()
+        context.hostname_checks_common_name=False
+        return cfg,Client(cfg["server"],context=context,source_networks=nets)
     certificate=path.parent/cfg["certificate"]
     with certificate.open("rb") as stream:
         pem=stream.read(65537)

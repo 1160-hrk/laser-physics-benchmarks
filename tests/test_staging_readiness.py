@@ -98,6 +98,28 @@ class StagingReadinessTests(unittest.TestCase):
         self.cert.chmod(0o600)
         self.assertTrue(check.run(pilot,self.uid,runtime=self.runtime)["passed"])
 
+    def test_dns_mode_requires_exact_san(self):
+        dns={**self.env,"LASERBENCH_RANKING_MODE":"open-lab",
+             "LASERBENCH_RANKING_DNS_HOST":"bench.example.invalid"}
+        result=check.run(dns,self.uid,runtime=self.runtime)
+        self.assertTrue(result["checks"]["configuration_and_permissions"])
+        self.assertFalse(result["checks"]["certificate_key_and_expiry"])
+        for invalid in ({**dns,"LASERBENCH_RANKING_MODE":"managed"},
+                        {**dns,"LASERBENCH_RANKING_PILOT_HOST":"192.0.2.10:18443"},
+                        {**dns,"LASERBENCH_RANKING_DNS_HOST":"192.0.2.10"},
+                        {**dns,"LASERBENCH_RANKING_DNS_HOST":"*.example.invalid"}):
+            result=check.run(invalid,self.uid,runtime=self.runtime)
+            self.assertFalse(result["checks"]["configuration_and_permissions"])
+        subprocess.run(["openssl","req","-x509","-newkey","rsa:2048","-nodes","-days","1",
+                        "-subj","/CN=bench.example.invalid","-addext","subjectAltName=DNS:bench.example.invalid",
+                        "-keyout",str(self.key),"-out",str(self.cert)],
+                       check=True,capture_output=True,timeout=30)
+        self.key.chmod(0o600)
+        self.cert.chmod(0o600)
+        self.assertTrue(check.run(dns,self.uid,runtime=self.runtime)["passed"])
+        wrong={**dns,"LASERBENCH_RANKING_DNS_HOST":"wrong.example.invalid"}
+        self.assertFalse(check.run(wrong,self.uid,runtime=self.runtime)["checks"]["certificate_key_and_expiry"])
+
     def test_root_rejected(self):
         self.assertFalse(check.run(self.env,0,runtime=self.runtime)["passed"])
 

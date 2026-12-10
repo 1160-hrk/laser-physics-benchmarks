@@ -15,6 +15,7 @@ from time import monotonic
 
 from . import participant_store as members, ranking_store as store
 from .comparison import require
+from .network_authority import checked_dns_authority
 from .managed_api import Pending, MAX_RESPONSE, dispatch_request
 from .rank_browser import Browser, ROUTES
 from .open_ranking import OpenBrowser, OpenPending, dispatch as dispatch_open
@@ -47,6 +48,15 @@ def checked_pilot_host(host,mode,pilot):
     require(not (ip.is_loopback or ip.is_unspecified or ip.is_multicast
                  or ip.is_link_local or ip.is_reserved),"invalid pilot IPv4 address")
     return f"{ip}:{port}"
+
+
+def configured_dns_host(primary,mode,pilot,dns):
+    """DNS mode replaces the pilot authority, not the loopback socket."""
+    if dns=="":
+        return None
+    require(mode=="open-lab" and not pilot,"DNS authority requires open-lab without IP pilot")
+    require(checked_host(primary).startswith("127.0.0.1:"),"DNS authority requires loopback primary")
+    return checked_dns_authority(dns)
 
 
 class Application:
@@ -168,5 +178,7 @@ def from_environment():
     path=os.environ.get("LASERBENCH_RANKING_DB","")
     host=os.environ.get("LASERBENCH_RANKING_HOST","")
     require(path and Path(path).is_absolute(),"configure an absolute ranking database path")
-    return create_app(path,host,mode=os.environ.get("LASERBENCH_RANKING_MODE","managed"),
-                      pilot_host=os.environ.get("LASERBENCH_RANKING_PILOT_HOST",""))
+    mode=os.environ.get("LASERBENCH_RANKING_MODE","managed")
+    pilot=os.environ.get("LASERBENCH_RANKING_PILOT_HOST","")
+    dns=configured_dns_host(host,mode,pilot,os.environ.get("LASERBENCH_RANKING_DNS_HOST",""))
+    return create_app(path,dns or host,mode=mode,pilot_host=pilot)

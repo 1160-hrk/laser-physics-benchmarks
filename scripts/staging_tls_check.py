@@ -32,7 +32,7 @@ def request(port,context,method,path,body=None,headers=None):
 
 
 @contextmanager
-def running_server(command, env, root, port, context, expected_status=401):
+def running_server(command, env, root, port, context, expected_status=401, probe=None):
     with (root/"server.log").open("wb") as log:
         process=subprocess.Popen(command,env=env,cwd=ROOT,stdout=log,stderr=log)
         try:
@@ -42,7 +42,7 @@ def running_server(command, env, root, port, context, expected_status=401):
                     # Never emit server logs: restart may follow credential-bearing requests.
                     raise RuntimeError("staging server failed to start")
                 try:
-                    status,_,_=request(port,context,"GET","/v1/board")
+                    status,_,_=probe() if probe else request(port,context,"GET","/v1/board")
                     require(status==expected_status,"unexpected unauthenticated response")
                     break
                 except (ConnectionError,TimeoutError):
@@ -159,6 +159,7 @@ def main():
         env.pop("GUNICORN_CMD_ARGS",None)
         env["LASERBENCH_RANKING_MODE"]="managed"
         env.pop("LASERBENCH_RANKING_PILOT_HOST",None)
+        env.pop("LASERBENCH_RANKING_DNS_HOST",None)
         context=ssl.create_default_context(cafile=str(cert))
         command=[str(Path(sys.executable).parent/"gunicorn"),"--config",
                  str(ROOT/"deployment/gunicorn_staging.py"),"laserbench.rank_wsgi:from_environment()"]
@@ -313,6 +314,49 @@ def main():
                 else:
                     raise RuntimeError("incorrect pilot certificate identity accepted")
             print("Pilot authority TLS smoke passed: exact external IP identity, loopback preservation, origin isolation.")
+            # DNS-only leaf: never require a public certificate to cover localhost.
+            dns="bench.example.invalid"
+            dc,dk=root/"dns-cert.pem",root/"dns-key.pem"
+            subprocess.run(["openssl","req","-x509","-newkey","rsa:2048","-nodes","-days","1",
+                            "-subj","/CN="+dns,"-addext","subjectAltName=DNS:"+dns,
+                            "-keyout",str(dk),"-out",str(dc)],
+                           check=True,capture_output=True,timeout=30)
+            dns_env={**open_env,"LASERBENCH_RANKING_DNS_HOST":dns,
+                     "LASERBENCH_STAGING_CERT":str(dc),"LASERBENCH_STAGING_KEY":str(dk)}
+            dns_context=ssl.create_default_context(cafile=str(dc))
+            dns_context.hostname_checks_common_name=False
+            def dns_request(path="/v1/board",headers=None,address=dns,ctx=dns_context):
+                conn=HTTPSConnection(address,context=ctx,timeout=3)
+                conn._create_connection=lambda address,timeout,source_address: socket.create_connection(
+                    ("127.0.0.1",port),timeout,source_address)
+                try:
+                    conn.request("GET",path,headers=headers or {})
+                    response=conn.getresponse()
+                    return response.status,dict(response.getheaders()),response.read()
+                finally:
+                    conn.close()
+            with running_server(command,dns_env,root,port,dns_context,expected_status=200,probe=dns_request):
+                require(dns_request("/")[0]==200,"DNS browser failed")
+                require(dns_request("/",{"Origin":"https://"+dns})[0]==200,"DNS origin rejected")
+                require(dns_request("/",{"Host":host})[0]==403,"old authority accepted in DNS mode")
+                require(dns_request("/",{"Origin":"https://"+host})[0]==403,"wrong origin accepted")
+                for address,ctx in (("other.example.invalid",dns_context),(dns,untrusted_context)):
+                    try:
+                        dns_request(address=address,ctx=ctx)
+                    except ssl.SSLCertVerificationError:
+                        pass
+                    else:
+                        raise RuntimeError("wrong DNS identity or trust accepted")
+                # Simulate ordinary CA trust using a disposable trusted test leaf.
+                # No DNS lookup or external network request is made.
+                connect=socket.create_connection
+                with patch.dict(os.environ,{"SSL_CERT_FILE":str(dc)}):
+                    with patch("socket.create_connection",side_effect=lambda address,timeout,source_address:
+                               connect(("127.0.0.1",port),timeout,source_address)):
+                        require(Client("https://"+dns,source_networks=["127.0.0.1/32"]).board()["submission_count"]==1,
+                                "default CA DNS client failed")
+            print("DNS authority TLS smoke passed: DNS-only certificate, default CA client, wrong name and untrusted rejection.")
+
 
             print("Open lab TLS smoke passed: no sign-in, anonymous submission, replay, duplicate, "
                   "administrator-only deletion, verified database and managed-mode rollback.")
