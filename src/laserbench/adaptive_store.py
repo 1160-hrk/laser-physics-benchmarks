@@ -27,7 +27,9 @@ class StoreContract:
     compare: object
 
 
-ADAPTIVE = StoreContract(APPLICATION_ID, "adaptive-ranking", 25, inspect_archive, compare_projections)
+ADAPTIVE = StoreContract(APPLICATION_ID, "adaptive-ranking", 25,
+                         lambda *a, **kw: inspect_archive(*a, **kw),
+                         lambda *a, **kw: compare_projections(*a, **kw))
 
 
 def canonical(obj):
