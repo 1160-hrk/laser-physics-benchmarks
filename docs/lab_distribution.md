@@ -8,7 +8,11 @@ Participants extract the entire ZIP and double-click Start LaserBench.cmd
 named laboratory network, enter a machine name, and type START after reviewing
 the approximately ten-minute estimate and measurement/registration consent.
 First-time Python and dependency downloads are additional; no runtime is
-guaranteed. The launcher opens the ranking after validated registration.
+guaranteed. After validated registration, the launcher opens a local HTML
+ranking snapshot retrieved through its pinned HTTPS client. Double-click
+View Rankings.cmd or View Rankings.command to refresh without measuring.
+Neither operation requires users to download a certificate separately or
+modify the browser/OS trust store. The local snapshot is not a live web page.
 
 No administrator privileges, credential entry, global package installation,
 or OS trust changes are part of the participant script. The package uses an
@@ -58,8 +62,8 @@ the bundled Git works with HTTPS without a global Git installation and that
 uv provisions a locked Python environment in user-writable storage. Test
 paths with spaces, the actual lab network, a deliberately disallowed client,
 cancellation, interrupted setup, and an actual Standard registration. Verify
-that the existing approved measurement identity is preserved. Test browser
-trust separately. Do not bypass Gatekeeper, SmartScreen, endpoint security,
+that the existing approved measurement identity is preserved. Verify local snapshot viewing on a clean client without browser certificate
+installation. Direct remote browser access is not required for this workflow. Do not bypass Gatekeeper, SmartScreen, endpoint security,
 or certificate verification; obtain institution-approved signed tools and
 distribution approval if required.
 
