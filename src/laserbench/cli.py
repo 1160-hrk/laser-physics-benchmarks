@@ -51,6 +51,8 @@ def main(argv=None):
     memory.add_argument("--profile", choices=("standard", "extended"), default="standard")
     memory.add_argument("--output-dir", type=Path, required=True)
     sub.add_parser("cpu-scope", help="report observed CPU coverage limits")
+    pilot = sub.add_parser("participant-pilot",help="short local participant calibration (not ranked)")
+    pilot.add_argument("--output-dir",type=Path,required=True)
     adaptive = sub.add_parser("adaptive-benchmark", help="integrated fresh-series CPU candidate")
     adaptive.add_argument("--output-dir", type=Path, required=True)
     adaptive.add_argument("--timeout", type=positive_int, default=1800)
@@ -557,6 +559,14 @@ def main(argv=None):
             print("Recommended: "+str(recommendation["recommended"]["parallelism"])+" requested threads")
         print(f"Local tuning report: {args.output_dir / 'custom-tuning.json'}")
         return 130 if result["state"]=="interrupted" else 0 if result["state"]=="completed" else 1
+    if args.command=="participant-pilot":
+        from .participant_pilot import run_pilot
+        try:
+            result=run_pilot(args.output_dir)
+        except (OSError,ValueError) as exc:
+            p.error(str(exc))
+        print(f"Local calibration: {args.output_dir / 'results.html'}")
+        return 130 if result["state"]=="interrupted" else 0 if result["state"] in ("complete","partial") else 1
     if args.command=="adaptive-benchmark":
         from .adaptive_suite import run_adaptive_suite
         try:
