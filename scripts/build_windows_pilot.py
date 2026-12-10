@@ -14,7 +14,7 @@ import subprocess
 from zipfile import ZipFile, BadZipFile
 
 from build_lab_distribution import (ROOT, SOURCE_PATHS, archive_source, checked_members,
-                                   copy_members, add_bytes, WINDOWS)
+                                   copy_members, add_bytes, WINDOWS, check_adaptive_source, adaptive_script, measurement_note)
 from lab_measure import load_config
 from laserbench.comparison import require
 
@@ -63,7 +63,7 @@ def tool_setup():
             +"".join(commands))
 
 
-def wrapper(ranking=False):
+def wrapper(ranking=False, cfg=None):
     # The launcher prints network guidance before initial tool setup.
     # The verified TLS/source checks precede measurement or result transfer,
     # not dependency downloads. No trust-store or firewall change.
@@ -76,7 +76,7 @@ def wrapper(ranking=False):
     script+=':setupfailed\necho Tool setup failed. Check network access or contact the administrator.\npause\nexit /b 2\n'
     if ranking:
         script=script.replace("scripts/lab_measure.py --config","scripts/lab_measure.py --ranking-only --config")
-    return script.replace("\n","\r\n").encode("ascii")
+    return adaptive_script(cfg or {},script).replace("\n","\r\n").encode("ascii")
 
 
 def build(config,commit,output,*,root=ROOT,source_archive=archive_source):
@@ -92,6 +92,7 @@ def build(config,commit,output,*,root=ROOT,source_archive=archive_source):
     require(not output.exists(),"output already exists")
     with ZipFile(BytesIO(source_archive(root,commit))) as source:
         files=checked_members(source)
+        check_adaptive_source(cfg,files)
         require(all(p in files for p in ("scripts/lab_measure.py","pyproject.toml","uv.lock","license",
                     "src/laserbench/ranking_snapshot.py")),"launcher source incomplete")
         require(all(any(k==p.lower() or k.startswith(p.lower()+"/") for p in SOURCE_PATHS)
@@ -105,18 +106,19 @@ def build(config,commit,output,*,root=ROOT,source_archive=archive_source):
                     copy_members(source,out,files,prefix+"launcher/")
                     add_bytes(out,prefix+"lab-config.json",json.dumps(cfg,ensure_ascii=True,indent=2).encode())
                     add_bytes(out,prefix+"lab-cert.pem",cert)
-                    add_bytes(out,prefix+"Start LaserBench.cmd",wrapper())
-                    add_bytes(out,prefix+"View Rankings.cmd",wrapper(True))
+                    add_bytes(out,prefix+"Start LaserBench.cmd",wrapper(cfg=cfg))
+                    add_bytes(out,prefix+"View Rankings.cmd",wrapper(True,cfg))
                     add_bytes(out,prefix+"READ ME.txt",(
                         "Extract the entire ZIP. Connect to the named lab network.\r\n"
-                        "Double-click Start LaserBench.cmd and enter your machine name and START.\r\n"
-                        "Allow about 10 minutes, plus initial tool and Python downloads.\r\n"
+                        "Double-click Start LaserBench.cmd and enter your machine name and START.\r\n"+
+                        measurement_note(cfg)+"\r\n"+
                         "View Rankings.cmd refreshes rankings without measurement.\r\n"
                         "No admin privileges or certificate installation required.\r\n"
                         "Do not bypass OS or endpoint security restrictions.\r\n").encode())
                     add_bytes(out,prefix+"distribution.json",json.dumps({
                         "schema_version":1,"target":"windows-x64","launcher_commit":commit,
                         "measurement_commit":cfg["measurement_commit"],
+                        "protocol":"adaptive-v2" if "reference_archive_sha256" in cfg else "legacy-v1",
                         "certificate_sha256":cfg["certificate_sha256"],
                         "tool_downloads":[{"name":n,"url":u,"sha256":h} for n,u,h,_ in TOOLS]
                     },indent=2).encode())
