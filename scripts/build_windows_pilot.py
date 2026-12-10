@@ -68,7 +68,6 @@ def wrapper(ranking=False):
     # The verified TLS/source checks precede measurement or result transfer,
     # not dependency downloads. No trust-store or firewall change.
     script=WINDOWS.replace('if not exist "%UV%" goto missing',
-        'if not exist "%ROOT%lab-config.json" goto missing\n'
         'if not "%PROCESSOR_ARCHITECTURE%"=="AMD64" goto unsupported\n'
         'powershell.exe -NoProfile -NonInteractive -Command "'+tool_setup()+'"\n'
         'if errorlevel 1 goto setupfailed\n'

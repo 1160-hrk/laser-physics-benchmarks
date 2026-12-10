@@ -35,6 +35,11 @@ downloaded installer script, execution-policy change or OS trust change
 is performed. Keep the extracted directory user-writable and trusted;
 existing local tools are reused, not continuously re-attested.
 
+## Participant release
+
+See [participant release delivery](participant_release.md) for restricted
+GitHub Release assets and the download-to-ranking workflow.
+
 ## Acceptance
 
 Extract the entire ZIP on an authorized native Windows x64 PC and

@@ -22,6 +22,9 @@ the guided workflow. The initial launcher environment may need downloading
 before its first network check. An internet connection to approved package
 and source repositories remains necessary unless the required caches exist.
 
+See [participant release delivery](participant_release.md) for restricted
+GitHub Release assets and the download-to-ranking workflow.
+
 ## Prepare the private ZIP
 
 Use an exact reviewed launcher commit containing the guided script. Run the

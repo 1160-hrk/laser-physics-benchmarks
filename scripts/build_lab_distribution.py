@@ -31,15 +31,29 @@ echo Allow about 10 minutes for measurement, plus first-time setup.
 set "ROOT=%~dp0"
 set "UV=%ROOT%tools\uv\uv.exe"
 set "GIT=%ROOT%tools\git\cmd\git.exe"
+echo Package root: "%ROOT%"
+set "MISSING=%ROOT%lab-config.json"
+if not exist "%MISSING%" goto missing
+set "MISSING=%ROOT%lab-cert.pem"
+if not exist "%MISSING%" goto missing
+set "MISSING=%ROOT%launcher\pyproject.toml"
+if not exist "%MISSING%" goto missing
+set "MISSING=%ROOT%launcher\uv.lock"
+if not exist "%MISSING%" goto missing
+set "MISSING=%ROOT%launcher\scripts\lab_measure.py"
+if not exist "%MISSING%" goto missing
+echo Package preflight passed. Checking local tools...
+set "MISSING=%UV%"
 if not exist "%UV%" goto missing
+set "MISSING=%GIT%"
 if not exist "%GIT%" goto missing
-if not exist "%ROOT%lab-config.json" goto missing
 set "PATH=%ROOT%tools\git\cmd;%ROOT%tools\uv;%PATH%"
 set "VIRTUAL_ENV="
 set "UV_PROJECT_ENVIRONMENT="
 set "UV_PYTHON="
 set "PYTHONPATH="
 set "PYTHONHOME="
+set "MISSING=%ROOT%launcher"
 cd /d "%ROOT%launcher" || goto missing
 "%UV%" run --locked --python 3.12 python -u scripts/lab_measure.py --config "%ROOT%lab-config.json"
 set "RC=%ERRORLEVEL%"
@@ -49,7 +63,10 @@ echo LaserBench stopped. Retain local results and contact the administrator.
 pause
 exit /b %RC%
 :missing
-echo Incomplete LaserBench package. Extract the entire administrator-provided ZIP.
+echo Incomplete or inaccessible LaserBench package.
+echo Failed path: "%MISSING%"
+echo In File Explorer, right-click the ZIP and choose Extract All.
+echo Open the extracted folder, not the ZIP, and double-click the launcher.
 pause
 exit /b 2
 """
@@ -59,10 +76,22 @@ set -eu
 root=$(CDPATH= cd "$(dirname "$0")" && pwd -P)
 echo "Connect to the laboratory network before starting."
 echo "Allow about 10 minutes for measurement, plus first-time setup."
-if [ ! -x "$root/tools/uv/uv" ] || [ ! -x "$root/tools/git/bin/git" ] || [ ! -f "$root/lab-config.json" ]; then
-    echo "Incomplete LaserBench package. Extract the entire administrator-provided ZIP."
-    exit 2
-fi
+echo "Package root: $root"
+for file in lab-config.json lab-cert.pem launcher/pyproject.toml launcher/uv.lock launcher/scripts/lab_measure.py; do
+    if [ ! -f "$root/$file" ]; then
+        echo "Missing or inaccessible: $root/$file"
+        echo "Extract the entire ZIP in Finder and open the extracted folder."
+        exit 2
+    fi
+done
+for file in tools/uv/uv tools/git/bin/git; do
+    if [ ! -x "$root/$file" ]; then
+        echo "Missing or non-executable tool: $root/$file"
+        echo "Contact the administrator; do not bypass OS security restrictions."
+        exit 2
+    fi
+done
+echo "Package preflight passed."
 export PATH="$root/tools/git/bin:$root/tools/uv:$PATH"
 unset VIRTUAL_ENV UV_PROJECT_ENVIRONMENT UV_PYTHON PYTHONPATH PYTHONHOME
 cd "$root/launcher"
