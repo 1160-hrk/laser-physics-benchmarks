@@ -43,11 +43,9 @@ Browser opening is best effort; browser trust is independently configured.
 
 ## Administrator configuration
 
-Supply a local JSON file with exactly these fields (illustrative placeholders,
-not usable configuration):
-- server: exact authorized HTTPS IPv4 origin including port
-- certificate: path relative to the configuration file, or absolute path
-- certificate_sha256: full SHA-256 of the public certificate file
+Supply a local JSON file with the following common fields and one trust policy
+(illustrative placeholders, not usable configuration):
+- server: exact authorized HTTPS origin
 - network_name: human-readable laboratory network name
 - source_networks: explicit authorized IPv4 CIDRs (at least /16 precision)
 - repository: administrator-reviewed HTTPS Git clone URL ending in .git
@@ -55,6 +53,12 @@ not usable configuration):
 - lock_sha256: approved lock digest
 - reference_bundle_sha256: expected server reference digest
 - series_sha256: expected server series digest
+
+For certificate-managed DNS access, add only tls_trust with value default-ca.
+For legacy IP rehearsal, add certificate (relative or absolute path) and
+certificate_sha256 (full SHA-256); do not include tls_trust. See
+[standard TLS](standard_tls.md). No manual certificate installation is part
+of the preferred participant workflow.
 
 Keep actual network addresses and private ranking identifiers outside source
 control. Distribute the public certificate and config via a trusted channel;
