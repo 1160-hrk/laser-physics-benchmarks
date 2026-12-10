@@ -37,6 +37,9 @@ def main(argv=None):
     capacity = sub.add_parser("capacity", help="candidate adaptive CPU throughput measurement")
     capacity.add_argument("--output-dir", type=Path, required=True)
     capacity.add_argument("--timeout", type=positive_int, default=300)
+    hybrid = sub.add_parser("hybrid-capacity", help="unscored mixed process/native thread throughput diagnostic")
+    hybrid.add_argument("--output-dir",type=Path,required=True)
+    hybrid.add_argument("--timeout",type=int,default=1800)
     native = sub.add_parser("native-capacity", help="candidate workload-specific native thread optimization")
     native.add_argument("--profile", choices=("standard", "extended"), default="standard")
     native.add_argument("--output-dir", type=Path, required=True)
@@ -435,6 +438,14 @@ def main(argv=None):
             print(f"Best observed logical bandwidth: {best['median_bandwidth_bytes_s']/1e9:.3f} GB/s at {best['workers']} workers")
         print(f"Memory capacity report: {args.output_dir / 'memory-capacity.json'}")
         return 0 if best is not None else 1
+    if args.command=="hybrid-capacity":
+        from .hybrid_capacity import run_hybrid_capacity
+        try:
+            result=run_hybrid_capacity(args.output_dir,args.timeout)
+        except (ValueError,OSError) as exc:
+            p.error(str(exc))
+        print(f"Hybrid report: {args.output_dir / 'hybrid-capacity.json'}")
+        return 130 if result["state"]=="interrupted" else 0 if result["state"] in ("completed","partial") else 1
     if args.command=="native-capacity":
         from .native_capacity import run_native_capacity
         try:
