@@ -4,26 +4,36 @@ from math import isfinite
 from .leaderboard import LABELS
 
 STYLE="""
-:root{color-scheme:light dark;--bg:#f3f5f8;--panel:#fff;--ink:#192b3b;--muted:#566779;--line:#dce3ea;--accent:#236a83}
-@media(prefers-color-scheme:dark){:root{--bg:#111820;--panel:#1b2630;--ink:#edf3f7;--muted:#a9bac8;--line:#374653;--accent:#79bdcf}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
-main{max-width:1120px;margin:auto;padding:32px 20px 48px}h1{font-size:30px;line-height:1.2;margin:8px 0}h2{font-size:20px;margin:0 0 6px}h3{font-size:15px;margin:0 0 8px}
-p{margin:6px 0}.muted,small{color:var(--muted)}.eyebrow{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
-.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;margin:16px 0;min-width:0}
-.twocol,.categories{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.twocol .panel,.categories .panel{margin:0}
-.entry{display:grid;grid-template-columns:2.2rem minmax(0,1fr) auto;gap:10px;align-items:start;padding:12px 0;border-bottom:1px solid var(--line)}
-.entry:last-child{border-bottom:0}.rank{font-size:15px;font-weight:600;color:var(--muted);padding-top:5px}
-.machine{font-weight:650;overflow-wrap:anywhere}.hardware{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
-.score{font-size:24px;font-weight:700;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.bar{height:8px;background:var(--line);border-radius:3px;position:relative;overflow:hidden;margin:8px 0 2px}
-.fill{height:100%;background:var(--accent);border-radius:3px}.baseline{position:absolute;top:0;bottom:0;border-left:2px solid var(--ink)}
-.legend{font-size:12px;color:var(--muted);margin-top:10px}.ref{font-size:11px;color:var(--muted);font-weight:500}
+:root{color-scheme:light dark;--bg:#f5f6f8;--panel:#fff;--ink:#142537;--muted:#5d6a79;--line:#dce2e8;--track:#e8edf1;--accent:#185a79;--secondary:#8196a6}
+@media(prefers-color-scheme:dark){:root{--bg:#111820;--panel:#1b2630;--ink:#eef3f7;--muted:#a9bac8;--line:#374653;--track:#30404c;--accent:#80c4de;--secondary:#8ca1b2}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+main{max-width:1080px;margin:auto;padding:36px 24px 48px}h1{font-size:30px;line-height:1.15;letter-spacing:-.035em;margin:6px 0 8px}h2{font-size:19px;margin:0 0 4px}h3{font-size:15px;margin:0 0 8px}
+p{margin:4px 0}.muted,small{color:var(--muted)}.eyebrow{font-size:11px;font-weight:650;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+header{margin-bottom:24px}.context{font-size:13px;color:var(--muted)}.context strong{color:var(--ink)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;min-width:0}
+.ranking-layout{display:grid;grid-template-columns:minmax(0,2.25fr) minmax(0,1fr);gap:20px;align-items:start}
+.primary{padding:24px;border-top:3px solid var(--accent)}.primary h2{font-size:24px;letter-spacing:-.025em}
+.secondary{background:transparent;border:0;border-left:1px solid var(--line);border-radius:0;padding:14px 0 14px 18px}
+.secondary h2{font-size:16px}.secondary .muted{font-size:12px}
+.entry{display:grid;grid-template-columns:2.2rem minmax(0,1fr) auto;gap:10px;align-items:start;padding:15px 0;border-bottom:1px solid var(--line)}
+.entry:last-of-type{border-bottom:0}.rank{font-size:16px;font-weight:600;color:var(--muted);padding-top:3px}
+.machine{font-weight:650;overflow-wrap:anywhere}.hardware{font-size:12px;color:var(--muted);overflow-wrap:anywhere;margin-top:3px}
+.primary .machine{font-size:17px}.score{font-size:30px;line-height:1.1;letter-spacing:-.035em;font-weight:750;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.primary .score{color:var(--accent)}.secondary .score{font-size:18px;letter-spacing:0;font-weight:650;color:var(--ink)}
+.secondary .entry{grid-template-columns:1.3rem minmax(0,1fr) auto;gap:7px;padding:12px 0}.secondary .machine{font-size:13px}.secondary .rank{font-size:12px;padding-top:2px}
+.bar{height:9px;background:var(--track);border-radius:4px;position:relative;overflow:hidden;margin:9px 0 2px}
+.fill{height:100%;background:var(--accent);border-radius:4px}.baseline{position:absolute;top:0;bottom:0;border-left:2px solid var(--ink)}
+.secondary .fill,.categories .fill{background:var(--secondary)}.secondary .bar,.categories .bar{height:5px}
+.legend{font-size:11px;color:var(--muted);margin-top:10px}.ref{font-size:10px;color:var(--muted);font-weight:500;letter-spacing:.04em}
+.subsection{border-top:1px solid var(--line);margin-top:24px;padding-top:14px}
+.subsection>summary{font-size:15px;font-weight:600;color:var(--ink)}
+.categories{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}
 .category-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;padding:8px 0;border-bottom:1px solid var(--line)}
 .category-row:last-child{border-bottom:0}.category-row .bar{grid-column:1/-1;margin:0}.num{font-variant-numeric:tabular-nums;font-weight:650;white-space:nowrap}
 details{margin:12px 0}summary{cursor:pointer;font-weight:600}dl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:5px 12px}
 dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}code{overflow-wrap:anywhere}ul{padding-left:20px}
-nav{display:flex;flex-wrap:wrap;gap:14px;margin:14px 0}a{color:var(--accent)}
-@media(max-width:760px){main{padding:20px 12px}.twocol,.categories{grid-template-columns:1fr}.panel{padding:14px}.score{font-size:21px}}
+@media(max-width:800px){main{padding:24px 14px}.ranking-layout{grid-template-columns:1fr;gap:8px}.secondary{border-left:0;padding:14px 4px}.primary{padding:18px}.score{font-size:26px}}
+@media(max-width:520px){.categories{grid-template-columns:1fr}.entry{grid-template-columns:1.5rem minmax(0,1fr) auto;gap:6px}.primary .machine{font-size:15px}.score{font-size:23px}}
 """
 
 
@@ -43,7 +53,7 @@ def fmt(value):
 
 
 def scale(values):
-    return max([1000]+[v for v in map(number,values) if v is not None])
+    return 1.05*max([1000]+[v for v in map(number,values) if v is not None])
 
 
 def bar(value,maximum):
@@ -71,7 +81,7 @@ def overview(rows,metric,reference):
         rank=row.get(metric+"_rank") if value is not None else None
         hardware=e(machine["cpu_model"])+" · "+e(fmt(machine["ram_bytes"]/2**30))+" GiB"
         if metric=="auto":
-            hardware+=" · "+e(row["auto"]["workers"] if row.get("auto") else "—")+" workers"
+            hardware=e(row["auto"]["workers"] if row.get("auto") else "—")+" workers"
         else:
             hardware+=" · "+e(machine["logical_cpus"])+" logical CPUs"
         html.append('<div class="entry"><div class="rank">'+e(rank if rank is not None else "—")+
@@ -123,20 +133,18 @@ def render_snapshot(board,stamp):
             '<meta name="viewport" content="width=device-width, initial-scale=1">'
             '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'">'
             '<title>LaserBench ranking</title><style>'+STYLE+'</style></head><body><main>'
-            '<div class="eyebrow">Laser physics benchmarks · Lab preview</div><h1>Machine rankings</h1>'
-            '<p class="muted">Snapshot retrieved '+e(stamp)+'. To refresh, launch View Rankings again.</p>'
-            '<p><strong>'+e(len(rows))+' machines / aliases</strong> · Reference: <strong>'+e(ref)+
+            '<header><div class="eyebrow">LaserBench · Lab preview</div><h1>Machine rankings</h1>'
+            '<p class="context"><strong>'+e(len(rows))+' entries</strong> · Reference: <strong>'+e(ref)+
             ' = 1,000</strong> · Higher is faster</p>'
-            '<p class="muted">Provisional, self-reported measurements. Best core run per alias; all scores use that run.</p>'
-            '<nav aria-label="Sections"><a href="#overall">Overall</a><a href="#categories">Workload categories</a>'
-            '<a href="#details">Technical details</a></nav>'
-            '<div class="twocol" id="overall"><section class="panel"><h2>Core performance</h2>'
-            '<p class="muted">16 Standard single-thread scientific workloads</p>'+overview(rows,"core",ref)+
-            '<p class="legend">Bar marker: reference 1,000</p></section>'
-            '<section class="panel"><h2>Parallel throughput</h2><p class="muted">Auto · independent QD02 Quick jobs/s</p>'+
+            '<p class="context">Snapshot retrieved '+e(stamp)+'. To refresh, launch View Rankings again.</p></header>'
+            '<div class="ranking-layout" id="overall"><section class="panel primary"><h2>Core performance</h2>'
+            '<p class="muted">Overall ranking · 16 single-thread scientific workloads</p>'+overview(rows,"core",ref)+
+            '<p class="legend">Bar marker: reference 1,000. Provisional, self-reported results.</p></section>'
+            '<section class="secondary"><h2>Parallel throughput</h2><p class="muted">Independent Auto ranking · QD02 Quick</p>'+
             overview(rows,"auto",ref)+'<p class="legend">Bar marker: reference 1,000</p></section></div>'
-            '<h2 id="categories" style="margin-top:28px">Performance by workload</h2>'
-            '<p class="muted">Category indices; each panel uses its own scale with the same 1,000 reference marker.</p>'
-            '<div class="categories" style="margin-top:12px">'+categories(rows)+'</div>'
-            '<section class="panel" id="details"><details><summary>Technical details, provenance and limitations</summary>'+
+            '<details class="subsection" id="categories"><summary>Performance by workload</summary>'
+            '<p class="muted">Each category has its own scale with the same 1,000 reference marker.</p>'
+            '<div class="categories">'+categories(rows)+'</div></details>'
+            '<section id="details"><details class="subsection"><summary>Technical details, provenance and limitations</summary>'
+            '<p class="muted">Best core run per alias; all scores use that run.</p>'+
             provenance(board)+'</details></section></main></body></html>')
