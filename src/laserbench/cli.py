@@ -37,6 +37,10 @@ def main(argv=None):
     capacity = sub.add_parser("capacity", help="candidate adaptive CPU throughput measurement")
     capacity.add_argument("--output-dir", type=Path, required=True)
     capacity.add_argument("--timeout", type=positive_int, default=300)
+    native = sub.add_parser("native-capacity", help="candidate workload-specific native thread optimization")
+    native.add_argument("--profile", choices=("standard", "extended"), default="standard")
+    native.add_argument("--output-dir", type=Path, required=True)
+    native.add_argument("--timeout", type=positive_int, default=300)
     r = sub.add_parser("run")
     r.add_argument("--profile", default="smoke",
                    choices=("smoke", "quick", "standard", "extended"))
@@ -341,6 +345,22 @@ def main(argv=None):
             return 0 if not board["excluded"] else 2
         except (ValueError,OSError,TypeError,KeyError,AttributeError,OverflowError,BadZipFile,RuntimeError,RecursionError,EOFError,zlib.error) as exc:
             p.error(str(exc))
+    if args.command=="native-capacity":
+        from .native_capacity import run_native_capacity
+        try:
+            result = run_native_capacity(args.output_dir, args.profile, args.timeout)
+        except KeyboardInterrupt:
+            return 130
+        except (ValueError, OSError) as exc:
+            p.error(str(exc))
+        for row in result["cases"]:
+            best = row["best_confirmed"]
+            if best is not None:
+                print(f"{row['case']['id']}: {best['median_s']:.6g} s at {best['requested_threads']} requested threads")
+            else:
+                print(f"{row['case']['id']}: unavailable")
+        print(f"Native capacity report: {args.output_dir / 'native-capacity.json'}")
+        return 0 if result["state"] == "completed" else 1
     if args.command=="capacity":
         from .capacity import run_capacity
         try:
