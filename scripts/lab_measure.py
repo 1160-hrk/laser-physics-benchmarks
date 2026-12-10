@@ -18,11 +18,22 @@ from laserbench.comparison import require
 from laserbench.leaderboard import checked_alias, inspect_bundle_bytes, MAX_ZIP
 from laserbench.ranking_snapshot import render_snapshot
 from laserbench.managed_client import Client
+from laserbench.adaptive_client import AdaptiveClient, check_board as check_adaptive_board
+from laserbench.adaptive_snapshot import render_snapshot as render_adaptive_snapshot
+from laserbench.adaptive_validation import MAX_ARCHIVE
+from laserbench.adaptive_store import project as adaptive_project
 
 SHA=re.compile(r"[0-9a-f]{64}")
 COMMIT=re.compile(r"[0-9a-f]{40}")
 FIELDS={"server","certificate","certificate_sha256","network_name","source_networks",
         "repository","measurement_commit","lock_sha256","reference_bundle_sha256","series_sha256"}
+
+
+ADAPTIVE_FIELDS=(FIELDS-{"reference_bundle_sha256"})|{"reference_archive_sha256"}
+
+
+def adaptive(cfg):
+    return "reference_archive_sha256" in cfg
 
 
 def load_config(path):
@@ -35,8 +46,9 @@ def load_config(path):
 
 
 def configured_client(cfg,base):
-    require(isinstance(cfg,dict) and set(cfg)==FIELDS,"invalid administrator configuration")
-    for key in ("certificate_sha256","lock_sha256","reference_bundle_sha256","series_sha256"):
+    require(isinstance(cfg,dict) and set(cfg) in (FIELDS,ADAPTIVE_FIELDS),"invalid administrator configuration")
+    reference_key="reference_archive_sha256" if adaptive(cfg) else "reference_bundle_sha256"
+    for key in ("certificate_sha256","lock_sha256",reference_key,"series_sha256"):
         require(isinstance(cfg[key],str) and SHA.fullmatch(cfg[key]),"invalid configured digest")
     require(isinstance(cfg["measurement_commit"],str) and COMMIT.fullmatch(cfg["measurement_commit"]),
             "full reviewed measurement commit required")
@@ -65,10 +77,13 @@ def configured_client(cfg,base):
             "certificate digest mismatch")
     context=ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     context.load_verify_locations(cadata=pem.decode("ascii"))
-    return Client(cfg["server"],context=context,source_networks=nets)
+    client_class=AdaptiveClient if adaptive(cfg) else Client
+    return client_class(cfg["server"],context=context,source_networks=nets)
 
 
 def check_board(board,cfg):
+    if adaptive(cfg):
+        return check_adaptive_board(board,cfg)
     require(board.get("kind")=="leaderboard-preview" and board.get("policy_version")==2
             and board.get("reference_bundle_sha256")==cfg["reference_bundle_sha256"]
             and board.get("series_sha256")==cfg["series_sha256"]
@@ -86,7 +101,7 @@ def show_ranking(cfg,client,root,*,open_browser=webbrowser.open):
     board=client.board()
     check_board(board,cfg)
     stamp=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
-    body=render_snapshot(board,stamp)
+    body=(render_adaptive_snapshot if adaptive(cfg) else render_snapshot)(board,stamp)
     root=Path(root).resolve()
     root.mkdir(parents=True,exist_ok=True)
     directory=Path(mkdtemp(prefix="ranking-",dir=root))
@@ -134,6 +149,13 @@ def prepare_checkout(cfg,root,run=run_command):
 
 
 def measure(cfg,checkout,directory,run=run_command):
+    if adaptive(cfg):
+        run(["uv","run","--locked","--python","3.12","laserbench","adaptive-benchmark",
+             "--output-dir",str(directory)],checkout)
+        archive=directory/"adaptive.zip"
+        run(["uv","run","--locked","--python","3.12","laserbench","adaptive-pack",
+             str(directory),"--output",str(archive)],checkout)
+        return archive
     run(["uv","run","--locked","--python","3.12","laserbench","benchmark",
          "--profile","standard","--output-dir",str(directory)],checkout)
     return directory/"benchmark.zip"
@@ -151,9 +173,13 @@ def workflow(cfg,client,root,*,alias=None,ask=input,prepare=prepare_checkout,
     for row in board.get("entries",[]):
         require(row["alias"].casefold()!=alias.casefold() or row["alias"]==alias,
                 "use the exact existing machine name")
-    print("Standard benchmark: allow about 10 minutes; slower PCs and first-time setup may take longer.")
+    if adaptive(cfg):
+        print("Adaptive benchmark: runtime depends on the hardware and has not yet been calibrated.")
+        print("Valid partial results can be registered; unavailable metrics are not zero.")
+    else:
+        print("Standard benchmark: allow about 10 minutes; slower PCs and first-time setup may take longer.")
     print("Plug in, keep the computer awake and close heavy applications.")
-    print("Starting authorizes the Standard benchmark and transfer of its complete result ZIP")
+    print("Starting authorizes the benchmark and transfer of its complete result ZIP")
     print("to the verified lab server, followed by registration if validation succeeds.")
     print("Results contain hardware/software metadata and timings; use no personal identifiers.")
     print("A local copy of the ZIP is retained. Failed local validation prevents transfer;")
@@ -164,21 +190,32 @@ def workflow(cfg,client,root,*,alias=None,ask=input,prepare=prepare_checkout,
     checkout=prepare(cfg,root)
     check_board(client.board(),cfg)
     directory=checkout/"results"/("lab-"+datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S-%fZ"))
-    print("Measuring Standard workloads. Results: "+str(directory),flush=True)
+    print("Measuring workloads. Results: "+str(directory),flush=True)
     archive=execute(cfg,checkout,directory)
     print("Local result: "+str(archive),flush=True)
     with archive.open("rb") as stream:
-        raw=stream.read(MAX_ZIP+1)
-    local=inspect_bundle_bytes(raw,alias)
+        raw=stream.read((MAX_ARCHIVE if adaptive(cfg) else MAX_ZIP)+1)
+    if adaptive(cfg):
+        local=adaptive_project(raw,cfg["measurement_commit"],cfg["lock_sha256"])
+        require(local["valid"]>0,"no valid adaptive metrics; local results retained")
+        print(f"Locally valid metrics: {local['valid']}/{local['expected']}")
+    else:
+        local=inspect_bundle_bytes(raw,alias)
     require(local["commit"]==cfg["measurement_commit"] and local["lock_sha256"]==cfg["lock_sha256"],
             "local archive does not match the approved measurement")
     check_board(client.board(),cfg)
     preview=client.preview(raw,alias)
     require(preview.get("projection")==local
-            and preview.get("reference_bundle_sha256")==cfg["reference_bundle_sha256"]
             and preview.get("series_sha256")==cfg["series_sha256"],"server preview differs from local or approved series")
+    if adaptive(cfg):
+        require(preview.get("alias")==alias and preview.get("comparison",{}).get("reference_archive_sha256")==cfg["reference_archive_sha256"],"adaptive preview identity mismatch")
+    else:
+        require(preview.get("reference_bundle_sha256")==cfg["reference_bundle_sha256"],"reference mismatch")
     result=client.confirm(preview["ticket"])
     require(type(result.get("added")) is bool,"unexpected registration response; check ranking before retrying")
+    if adaptive(cfg):
+        require(result.get("alias")==alias and result.get("archive_sha256")==local["archive_sha256"],
+                "unexpected registration identity; check ranking before retrying")
     print("Registered." if result["added"] else "Already registered (duplicate).")
     try:
         show_ranking(cfg,client,root,open_browser=open_browser)

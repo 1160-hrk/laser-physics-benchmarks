@@ -25,7 +25,7 @@ def reviewed_lock(root,commit):
 
 
 def prepare(server,certificate,certificate_sha256,network_name,networks,repository,
-            commit,output,*,root=ROOT,lock_lookup=reviewed_lock,client_factory=configured_client):
+            commit,output,*,root=ROOT,lock_lookup=reviewed_lock,client_factory=configured_client,adaptive=False):
     output=Path(output).resolve()
     require(not output.exists(),"configuration already exists")
     require(output.parent.is_dir(),"configuration parent directory must exist")
@@ -38,15 +38,16 @@ def prepare(server,certificate,certificate_sha256,network_name,networks,reposito
             and b"PRIVATE KEY" not in pem,"verified public certificate required")
     lock=lock_lookup(root,commit)
     require(isinstance(lock,str) and SHA.fullmatch(lock),"reviewed lock digest required")
+    reference_key="reference_archive_sha256" if adaptive else "reference_bundle_sha256"
     cfg={"server":server,"certificate":str(certificate),"certificate_sha256":certificate_sha256,
          "network_name":network_name,"source_networks":list(networks),"repository":repository,
          "measurement_commit":commit,"lock_sha256":lock,
-         "reference_bundle_sha256":"0"*64,"series_sha256":"0"*64}
+         reference_key:"0"*64,"series_sha256":"0"*64}
     client=client_factory(cfg,output.parent)
     board=client.board()
-    require(isinstance(board,dict) and board.get("kind")=="leaderboard-preview"
-            and board.get("policy_version")==2,"unexpected server ranking")
-    for key in ("reference_bundle_sha256","series_sha256"):
+    require(isinstance(board,dict) and (board.get("kind")=="adaptive-ranking" and board.get("revision")==1
+            if adaptive else board.get("kind")=="leaderboard-preview" and board.get("policy_version")==2),"unexpected server ranking")
+    for key in (reference_key,"series_sha256"):
         value=board.get(key)
         require(isinstance(value,str) and SHA.fullmatch(value),"reviewed series required")
         cfg[key]=value
@@ -74,10 +75,11 @@ def main(argv=None):
     p.add_argument("--repository",required=True)
     p.add_argument("--measurement-commit",required=True)
     p.add_argument("--output",type=Path,required=True)
+    p.add_argument("--adaptive",action="store_true",help="prepare the fresh adaptive series configuration")
     a=p.parse_args(argv)
     try:
         output=prepare(a.server,a.certificate,a.certificate_sha256,a.network_name,
-                       a.source_network,a.repository,a.measurement_commit,a.output)
+                       a.source_network,a.repository,a.measurement_commit,a.output,adaptive=a.adaptive)
     except (ValueError,OSError,TypeError,KeyError,subprocess.SubprocessError) as exc:
         p.error(str(exc))
     print("Private lab configuration prepared:",output)
