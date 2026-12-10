@@ -29,6 +29,11 @@ class WindowsPilotTests(unittest.TestCase):
         view=pilot.wrapper(True).decode()
         self.assertIn("--ranking-only --config",view)
         self.assertNotIn("--ranking-only",start)
+        for name in ("lab-config.json", "lab-cert.pem", "launcher\\uv.lock",
+                     "launcher\\scripts\\lab_measure.py", "launcher\\pyproject.toml"):
+            self.assertLess(start.index(name),start.index("powershell.exe"))
+        self.assertIn("Failed path:",start)
+        self.assertIn("Extract All",start)
         self.assertLess(start.index("Get-FileHash"),start.index("Expand-Archive"))
         self.assertNotIn("ExecutionPolicy",start)
         self.assertNotIn("Invoke-Expression",start)
@@ -37,6 +42,19 @@ class WindowsPilotTests(unittest.TestCase):
             self.assertIn(url,start)
             self.assertIn(digest,start)
         self.assertLess(max(map(len,start.splitlines())),8000)
+
+    @unittest.skipUnless(sys.platform=="win32","Windows cmd required")
+    def test_incomplete_package_stops_before_tool_setup(self):
+        with TemporaryDirectory(prefix="pilot missing config ") as d:
+            root=Path(d)
+            (root/"start-test.cmd").write_bytes(pilot.wrapper())
+            result=subprocess.run(["cmd.exe","/d","/c","start-test.cmd"],cwd=root,
+                                  input="\n",capture_output=True,text=True,timeout=30)
+            self.assertEqual(result.returncode,2,result.stdout+result.stderr)
+            self.assertIn("Failed path:",result.stdout)
+            self.assertIn("lab-config.json",result.stdout)
+            self.assertIn("Extract All",result.stdout)
+            self.assertFalse((root/"tools").exists())
 
     def test_private_package(self):
         with TemporaryDirectory() as d:

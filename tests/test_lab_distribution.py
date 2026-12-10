@@ -114,6 +114,15 @@ class DistributionTests(unittest.TestCase):
         self.assertEqual(args[:7],["run","--locked","--python","3.12","python","-u","scripts/lab_measure.py"])
         self.assertEqual(args[7:],["--config",str((launch.parent/"lab-config.json").resolve())])
 
+    @unittest.skipIf(sys.platform=="win32","POSIX shell fixture")
+    def test_mac_missing_config_reports_path(self):
+        launch=self.root/"Start LaserBench.command"
+        launch.write_text(dist.MACOS,encoding="utf-8")
+        result=subprocess.run(["sh",str(launch)],capture_output=True,text=True,timeout=10)
+        self.assertEqual(result.returncode,2,result.stdout+result.stderr)
+        self.assertIn("Missing or inaccessible:",result.stdout)
+        self.assertIn("lab-config.json",result.stdout)
+
     def test_bad_tools_digest_or_members(self):
         with self.assertRaises(ValueError):
             self.package(digest="0"*64)
