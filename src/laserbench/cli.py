@@ -62,6 +62,12 @@ def main(argv=None):
     inspect.add_argument("--commit", required=True)
     inspect.add_argument("--lock-sha256", required=True)
     inspect.add_argument("--output", type=Path, required=True)
+    tune = sub.add_parser("custom-tune",help="local unscored size-specific native latency tuning")
+    tune.add_argument("--case",choices=("NM01","NM02","NM04"),required=True)
+    tune.add_argument("--n",type=int,required=True)
+    tune.add_argument("--side",type=int)
+    tune.add_argument("--timeout",type=int,default=1800)
+    tune.add_argument("--output-dir",type=Path,required=True)
     advise = sub.add_parser("adaptive-guidance", help="derive local compute recommendations from a verified archive")
     advise.add_argument("archive", type=Path)
     advise.add_argument("--commit", required=True)
@@ -425,6 +431,18 @@ def main(argv=None):
         except (ValueError, OSError, TypeError, KeyError, BadZipFile,
                 OverflowError, RecursionError, zlib.error) as exc:
             p.error(str(exc))
+    if args.command=="custom-tune":
+        from .custom_tuning import custom_case,tune
+        try:
+            result=tune(custom_case(args.case,args.n,args.side),args.output_dir,args.timeout)
+        except (ValueError,OSError) as exc:
+            p.error(str(exc))
+        if result["recommendation"]:
+            recommendation=result["recommendation"]
+            print("Fastest confirmed: "+str(recommendation["fastest"]["parallelism"])+" requested threads")
+            print("Recommended: "+str(recommendation["recommended"]["parallelism"])+" requested threads")
+        print(f"Local tuning report: {args.output_dir / 'custom-tuning.json'}")
+        return 130 if result["state"]=="interrupted" else 0 if result["state"]=="completed" else 1
     if args.command=="adaptive-benchmark":
         from .adaptive_suite import run_adaptive_suite
         try:

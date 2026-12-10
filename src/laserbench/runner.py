@@ -21,6 +21,11 @@ def run_case(case, repeats=3, threads=1, timeout=300, warmup=True, isolate_inter
              diagnostic=False, diagnostic_memory_mb=None):
     if repeats < 1 or threads < 1 or timeout <= 0:
         raise ValueError("repeats, threads and timeout must be positive")
+    if case.profile=="custom":
+        from .custom_tuning import custom_case
+        expected=custom_case(case.id,case.parameters["n"],case.parameters.get("side"))
+        if case.metadata()!=expected.metadata() or diagnostic or diagnostic_memory_mb is not None:
+            raise ValueError("invalid custom worker contract")
     case_info = case.metadata()
     estimated_bytes=case.estimated_bytes
     if diagnostic_memory_mb is not None and not diagnostic:
@@ -48,6 +53,10 @@ def run_case(case, repeats=3, threads=1, timeout=300, warmup=True, isolate_inter
     start = perf_counter()
     cmd = [sys.executable, "-m", "laserbench.worker", case.id, case.profile,
            "--repeats", str(repeats), "--warmup", str(int(warmup))]
+    if case.profile=="custom":
+        cmd += ["--custom-n",str(case.parameters["n"])]
+        if "side" in case.parameters:
+            cmd += ["--custom-side",str(case.parameters["side"])]
     if diagnostic:
         cmd.append("--chemistry-diagnostic")
     if diagnostic_memory_mb is not None:
