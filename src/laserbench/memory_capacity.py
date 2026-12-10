@@ -1,6 +1,10 @@
 """Candidate aggregate logical memory bandwidth, with fixed total array sizes."""
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import json
+import os
+import subprocess
+import sys
 from statistics import median
 from time import perf_counter
 
@@ -8,12 +12,13 @@ from .capacity import worker_grid, refine_grid
 from .comparison import positive
 from .environment import metadata
 from .parallel import cpu_limit
-from .runner import save_json
+from .runner import save_json, THREAD_VARS
 
 # Fixed total footprint, independent of number of workers.
 PROFILES = {"standard": (2**24, 32), "extended": (2**26, 16)}
 CONFIRM_REPEATS = 3
 EXPECTED = 8.75
+TRIAL_TIMEOUT = 300
 
 
 def partitions(n, workers):
@@ -50,6 +55,10 @@ def compute_chunk(arrays, iterations):
         np.add(b, a, out=a)
 
 
+def reset_output(arrays):
+    arrays[2].fill(float('nan'))
+
+
 def validate_chunk(arrays):
     a = arrays[2]
     # Exact binary-representable inputs; min/max also reject NaN/Inf.
@@ -80,6 +89,8 @@ def measure_bandwidth(n, iterations, workers, *, memory_available=available_memo
             list(pool.map(compute_chunk, chunks, [1] * workers))
             if not all(pool.map(validate_chunk, chunks)):
                 return {**row, "status": "invalid", "reason": "warmup_validation_failed"}
+            # Ensure the timed calculation cannot pass by retaining warmup output.
+            list(pool.map(reset_output, chunks))
             start = perf_counter()
             list(pool.map(compute_chunk, chunks, [iterations] * workers))
             elapsed = perf_counter() - start
@@ -91,6 +102,34 @@ def measure_bandwidth(n, iterations, workers, *, memory_available=available_memo
         return {**row, "status": "invalid", "reason": "validation_or_timing_failed"}
     return {**row, "status": "passed", "reason": None,
             "bandwidth_bytes_s": row["logical_bytes"] / elapsed}
+
+
+def isolated_bandwidth(n, iterations, workers, *, timeout=TRIAL_TIMEOUT):
+    """Run an entire trial in a fresh subprocess; time limit includes setup."""
+    env = os.environ.copy()
+    env.update({key: "1" for key in THREAD_VARS})
+    env.update(OMP_DYNAMIC="FALSE", MKL_DYNAMIC="FALSE")
+    command = [sys.executable, "-m", "laserbench.memory_worker",
+               str(n), str(iterations), str(workers)]
+    def failure(status, reason):
+        return {"status": status, "reason": reason, "workers": workers,
+                "elements": n, "iterations": iterations,
+                "validation_passed": False, "timeout_s": timeout}
+    try:
+        proc = subprocess.run(command, env=env, capture_output=True,
+                              text=True, encoding="utf-8", errors="replace",
+                              timeout=timeout)
+        if proc.returncode:
+            return failure("error", "worker_exit")
+        row = json.loads(proc.stdout)
+        if not isinstance(row, dict) or row.get("status") not in (
+                "passed", "invalid", "skipped", "error"):
+            return failure("error", "invalid_worker_protocol")
+        return {**row, "timeout_s": timeout}
+    except subprocess.TimeoutExpired:
+        return failure("timeout", "worker_wall_timeout")
+    except (OSError, ValueError):
+        return failure("error", "worker_launch_or_protocol_error")
 
 
 def bandwidth_metric(row, n, iterations, workers):
@@ -109,7 +148,7 @@ def bandwidth_metric(row, n, iterations, workers):
 
 
 def run_memory_capacity(output_dir, profile="standard", *, environment=metadata,
-                        available_cpus=cpu_limit, execute=measure_bandwidth):
+                        available_cpus=cpu_limit, execute=isolated_bandwidth):
     if profile not in PROFILES:
         raise ValueError("unknown memory capacity profile")
     n, iterations = PROFILES[profile]

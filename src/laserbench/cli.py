@@ -45,6 +45,9 @@ def main(argv=None):
     memory.add_argument("--profile", choices=("standard", "extended"), default="standard")
     memory.add_argument("--output-dir", type=Path, required=True)
     sub.add_parser("cpu-scope", help="report observed CPU coverage limits")
+    adaptive = sub.add_parser("adaptive-benchmark", help="integrated fresh-series CPU candidate")
+    adaptive.add_argument("--output-dir", type=Path, required=True)
+    adaptive.add_argument("--timeout", type=positive_int, default=1800)
     r = sub.add_parser("run")
     r.add_argument("--profile", default="smoke",
                    choices=("smoke", "quick", "standard", "extended"))
@@ -349,6 +352,16 @@ def main(argv=None):
             return 0 if not board["excluded"] else 2
         except (ValueError,OSError,TypeError,KeyError,AttributeError,OverflowError,BadZipFile,RuntimeError,RecursionError,EOFError,zlib.error) as exc:
             p.error(str(exc))
+    if args.command=="adaptive-benchmark":
+        from .adaptive_suite import run_adaptive_suite
+        try:
+            result = run_adaptive_suite(args.output_dir, args.timeout)
+        except (ValueError, OSError) as exc:
+            p.error(str(exc))
+        for entry in result["stages"]:
+            print(f"{entry['name']}: {entry['state']}")
+        print(f"Adaptive benchmark manifest: {args.output_dir / 'manifest.json'}")
+        return 130 if result["state"] == "interrupted" else 0 if result["state"] in ("completed", "partial") else 1
     if args.command=="cpu-scope":
         from .cpu_scope import describe_cpu_scope
         print(json.dumps(describe_cpu_scope(), indent=2))
