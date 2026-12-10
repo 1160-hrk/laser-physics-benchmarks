@@ -136,12 +136,23 @@ def main():
     p.add_argument("--repeats", type=int, required=True)
     p.add_argument("--warmup", type=int, choices=(0, 1), required=True)
     p.add_argument("--variant", type=int)
+    p.add_argument("--custom-n",type=int)
+    p.add_argument("--custom-side",type=int)
     p.add_argument("--chemistry-diagnostic",action="store_true")
     p.add_argument("--diagnostic-memory-mb",type=int)
     a = p.parse_args()
     try:
         with redirect_stdout(sys.stderr):
-            result = execute(get_case(a.case, a.profile, variant=a.variant), a.repeats, bool(a.warmup), diagnostic=a.chemistry_diagnostic,
+            if a.profile=="custom":
+                from .custom_tuning import custom_case
+                if a.variant is not None or a.chemistry_diagnostic or a.diagnostic_memory_mb is not None:
+                    raise ValueError("incompatible custom worker options")
+                case=custom_case(a.case,a.custom_n,a.custom_side)
+            else:
+                if a.custom_n is not None or a.custom_side is not None:
+                    raise ValueError("custom dimensions require custom profile")
+                case=get_case(a.case,a.profile,variant=a.variant)
+            result = execute(case, a.repeats, bool(a.warmup), diagnostic=a.chemistry_diagnostic,
                              diagnostic_memory_mb=a.diagnostic_memory_mb)
     except Exception as exc:
         # Avoid exposing private filesystem paths from exception messages.
