@@ -62,6 +62,13 @@ def main(argv=None):
     inspect.add_argument("--commit", required=True)
     inspect.add_argument("--lock-sha256", required=True)
     inspect.add_argument("--output", type=Path, required=True)
+    forecast = sub.add_parser("custom-forecast",help="local unscored homogeneous batch completion forecast")
+    forecast.add_argument("--case",choices=("NM01","NM02","NM04"),required=True)
+    forecast.add_argument("--n",type=int,required=True)
+    forecast.add_argument("--side",type=int)
+    forecast.add_argument("--jobs",type=int,required=True)
+    forecast.add_argument("--timeout",type=int,default=1800)
+    forecast.add_argument("--output-dir",type=Path,required=True)
     batch = sub.add_parser("custom-batch",help="local unscored finite-job mixed parallel tuning")
     batch.add_argument("--case",choices=("NM01","NM02","NM04"),required=True)
     batch.add_argument("--n",type=int,required=True)
@@ -438,6 +445,19 @@ def main(argv=None):
         except (ValueError, OSError, TypeError, KeyError, BadZipFile,
                 OverflowError, RecursionError, zlib.error) as exc:
             p.error(str(exc))
+    if args.command=="custom-forecast":
+        from .custom_tuning import custom_case
+        from .batch_forecast import tune_forecast
+        try:
+            result=tune_forecast(custom_case(args.case,args.n,args.side),args.jobs,args.output_dir,args.timeout)
+        except (ValueError,OSError) as exc:
+            p.error(str(exc))
+        if result["recommendation"]:
+            for label in ("fastest","recommended"):
+                r=result["recommendation"][label]
+                print(f"{label}: {r['processes']} processes x {r['threads_per_process']} requested threads; predicted {r['predicted_s']:.5g} s (not measured)")
+        print(f"Local forecast report: {args.output_dir / 'batch-forecast.json'}")
+        return 130 if result["state"]=="interrupted" else 0 if result["state"]=="completed" else 1
     if args.command=="custom-batch":
         from .custom_tuning import custom_case
         from .custom_batch import tune_batch
