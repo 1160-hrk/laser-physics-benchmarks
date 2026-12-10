@@ -53,7 +53,7 @@ def fmt(value):
 
 
 def scale(values):
-    return max([1000]+[v for v in map(number,values) if v is not None])
+    return 1.05*max([1000]+[v for v in map(number,values) if v is not None])
 
 
 def bar(value,maximum):
