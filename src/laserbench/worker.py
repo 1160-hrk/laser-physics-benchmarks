@@ -8,7 +8,7 @@ from pathlib import Path
 from contextlib import redirect_stdout
 from contextlib import nullcontext
 from statistics import median
-from time import perf_counter_ns
+from time import perf_counter_ns, process_time_ns
 
 from .environment import peak_rss
 from .registry import get_case
@@ -66,6 +66,7 @@ def _execute(case, repeats, warmup, numerical):
     checks = []
     setup = []
     validation = []
+    cpu_samples = []
     trace_memory=case.timed_scope=="chemistry-memory-instrumented-v1"
     if trace_memory:
         from .chemistry_memory import memory_snapshot
@@ -76,9 +77,11 @@ def _execute(case, repeats, warmup, numerical):
         prepared = case.prepare(dict(case.parameters))
         if trace_memory:
             memory["after_prepare"]=memory_snapshot()
+        cpu0 = process_time_ns()
         t0 = perf_counter_ns()
         value = case.compute(prepared)
         t1 = perf_counter_ns()
+        cpu1 = process_time_ns()
         if trace_memory:
             memory["after_compute"]=memory_snapshot()
         v0=perf_counter_ns() if trace_memory else t1
@@ -91,6 +94,8 @@ def _execute(case, repeats, warmup, numerical):
         checks.append({"warmup": is_warmup, **check})
         if not is_warmup:
             timings.append((t1 - t0) / 1e9)
+            from .native_observation import cpu_sample
+            cpu_samples.append(cpu_sample(cpu1 - cpu0, t1 - t0))
             setup.append((t0 - start) / 1e9)
             validation.append((t2 - v0) / 1e9)
         del prepared, value  # Do not retain arrays across repetitions.
@@ -106,6 +111,10 @@ def _execute(case, repeats, warmup, numerical):
             "user_api", "internal_api", "num_threads", "version",
             "threading_layer", "architecture"
         )} for pool in threadpool_info()]
+    observation = None
+    if numerical:
+        from .native_observation import build_dependencies, observe
+        observation = observe(build_dependencies(), pools, int(os.environ.get("LASERBENCH_NATIVE_THREADS", "1")))
     return {
         "status": "passed", "reason": None, "checks": checks,
         "times_s": timings, "median_s": median(timings),
@@ -113,6 +122,8 @@ def _execute(case, repeats, warmup, numerical):
         "setup_times_s": setup, "validation_times_s": validation,
         "peak_rss": peak_rss(), "warmup": warmup,
         "effective_native_threads": None,
+        "native_observation": observation,
+        "compute_cpu_samples": cpu_samples,
         "native_threadpools": pools if numerical else None,
         "requested_fft_workers": int(os.environ.get("LASERBENCH_NATIVE_THREADS", "1")) if case.id in ("NM04", "NL01", "NL02", "OP02", "OP03", "LS02", "LS03") else None,
     }
