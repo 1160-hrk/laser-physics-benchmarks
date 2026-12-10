@@ -1,0 +1,86 @@
+"""Synthetic timings through actual adaptive report generators; never hardware evidence."""
+from hashlib import sha256
+from pathlib import Path
+
+from laserbench.adaptive_suite import run_adaptive_suite
+from laserbench.adaptive_validation import pack_directory, inspect_archive
+from laserbench.capacity import run_capacity
+from laserbench.memory_capacity import run_memory_capacity, logical_bytes
+from laserbench.native_capacity import run_native_capacity
+from laserbench.parallel import WORKER_HEADROOM
+from laserbench.release_review import PACKAGE_PINS
+from laserbench.runner import save_json
+
+COMMIT = "a"*40
+
+
+def make_archive(root, *, partial=False, factor=1.0, cpus=2):
+    root = Path(root)
+    env = {"system": "Linux", "architecture": "x86_64", "cpu_model": "Synthetic fixture",
+           "logical_cpus": cpus, "physical_cpus": cpus, "ram_bytes": 2**36,
+           "python": "3.12.1", "wsl": False, "packages": PACKAGE_PINS,
+           "git": {"commit": COMMIT, "dirty": False}}
+    def environment():
+        return env.copy()
+    def available():
+        return cpus
+    def admit(case, requested):
+        return {"workers": cpus, "cpu_limit": cpus, "available_bytes": 2**36,
+                "memory_budget_bytes": 2**35,
+                "estimated_bytes_per_worker": case.estimated_bytes + WORKER_HEADROOM}
+    def serial(case, *, repeats, threads, timeout, warmup):
+        elapsed = factor / threads
+        row = {"case": case.metadata(), "status": "passed", "timeout_s": timeout,
+               "requested_native_threads": threads, "requested_repeats": repeats,
+               "requested_warmup": warmup, "times_s": [elapsed]*repeats, "median_s": elapsed,
+               "checks": [{"passed": True, "warmup": i == 0} for i in range(repeats+1)],
+               "native_threadpools": [{"num_threads": threads}]}
+        if partial and case.id == "NM02" and case.profile == "extended":
+            row.update(status="skipped", reason="synthetic_memory_skip")
+        return row
+    def parallel(mode, case, options, target, timeout, output, engine):
+        n = int(options[0])
+        count = n * int(target) * 2
+        elapsed = float(target) * factor
+        elapsed = max(elapsed, float(target))
+        seg = {"state": "completed", "elapsed_s": elapsed,
+               "admission": {"workers": n, "requested_workers": str(n),
+                   "resolved_requested_workers": n, "capped": False,
+                   "warm_pool_startup": {"pool_startup_wall_s": 1.,
+                     "workers": [{"startup_wall_s": 1.,
+                         "warmup": {"status": "passed", "checks": [{"passed": True}]}}
+                         for _ in range(n)]}}}
+        config = {"requested_workers": str(n), "complete": True,
+                  "uninterrupted_uncapped_valid": True, "valid_jobs": count,
+                  "attempted_jobs": count, "counts": {"passed": count},
+                  "elapsed_s": elapsed, "valid_jobs_per_s": count/elapsed, "segments": [seg]}
+        raw = {"schema_version": 1, "kind": "parallel", "id": "EN02", "revision": 1,
+               "mode": mode, "case": case.metadata(), "variant_scheme": None,
+               "target_jobs": None, "target_active_s": float(target), "threads_per_job": 1,
+               "timeout_s": timeout, "worker_options": options, "environment": env,
+               "timed_scope": "warm-job-batch-wall-v1", "configurations": [config]}
+        save_json(raw, output)
+        return raw
+    def bandwidth(n, iterations, workers):
+        elapsed = factor / workers
+        row = {"status": "passed", "validation_passed": True,
+               "elements": n, "iterations": iterations, "workers": workers, "timeout_s": 300,
+               "logical_bytes": logical_bytes(n, iterations), "elapsed_s": elapsed,
+               "bandwidth_bytes_s": logical_bytes(n, iterations)/elapsed}
+        if partial and n == 2**26:
+            row.update(status="skipped", validation_passed=False, reason="synthetic_memory_skip")
+        return row
+    report = run_adaptive_suite(root, environment=environment,
+        scope=lambda: {"search_cpu_limit": cpus}, serial=serial,
+        process=lambda path, timeout: run_capacity(path, timeout, environment=environment,
+             available_cpus=available, admit=admit, execute=parallel),
+        native=lambda path, profile, timeout: run_native_capacity(path, profile, timeout,
+             environment=environment, available_cpus=available, execute=serial),
+        memory=lambda path, profile: run_memory_capacity(path, profile,
+             environment=environment, available_cpus=available, execute=bandwidth))
+    archive = root/"adaptive.zip"
+    pack_directory(root, archive)
+    raw = archive.read_bytes()
+    projection = inspect_archive(raw, approved_commit=COMMIT, approved_lock=report["lock_sha256"])
+    assert projection["valid"] == (23 if partial else 25), projection
+    return archive, report["lock_sha256"], projection
