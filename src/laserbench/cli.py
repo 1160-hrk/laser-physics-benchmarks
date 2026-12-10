@@ -141,6 +141,18 @@ def main(argv=None):
     init_fresh.add_argument("--reference-sha256", required=True)
     fresh_board = fresh_sub.add_parser("board")
     fresh_board.add_argument("--output", type=Path, required=True)
+    participant_rank = sub.add_parser("participant-rank",help="administer the separate short participant series")
+    from .participant_ranking_store import DEFAULT_DB as PARTICIPANT_DB
+    participant_rank.add_argument("--db",type=Path,default=PARTICIPANT_DB)
+    participant_sub=participant_rank.add_subparsers(dest="fresh_operation",required=True)
+    participant_init=participant_sub.add_parser("init")
+    participant_init.add_argument("reference",type=Path)
+    participant_init.add_argument("--alias",required=True)
+    participant_init.add_argument("--commit",required=True)
+    participant_init.add_argument("--lock-sha256",required=True)
+    participant_init.add_argument("--reference-sha256",required=True)
+    participant_board=participant_sub.add_parser("board")
+    participant_board.add_argument("--output",type=Path,required=True)
     r = sub.add_parser("run")
     r.add_argument("--profile", default="smoke",
                    choices=("smoke", "quick", "standard", "extended"))
@@ -445,8 +457,11 @@ def main(argv=None):
             return 0 if not board["excluded"] else 2
         except (ValueError,OSError,TypeError,KeyError,AttributeError,OverflowError,BadZipFile,RuntimeError,RecursionError,EOFError,zlib.error) as exc:
             p.error(str(exc))
-    if args.command=="adaptive-rank":
-        from . import adaptive_store as fresh_store
+    if args.command in ("adaptive-rank","participant-rank"):
+        if args.command=="participant-rank":
+            from . import participant_ranking_store as fresh_store
+        else:
+            from . import adaptive_store as fresh_store
         import sqlite3
         import zlib
         from zipfile import BadZipFile

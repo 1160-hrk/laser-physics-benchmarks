@@ -1,6 +1,7 @@
 """Separate fresh-series database. Store only server-derived metric projections."""
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from dataclasses import dataclass
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -15,6 +16,20 @@ DB_VERSION = 1
 MAX_RECORDS = 1000
 MAX_ALIASES = 200
 DEFAULT_DB = Path("results/adaptive-ranking.sqlite3")
+
+
+@dataclass(frozen=True)
+class StoreContract:
+    application_id: int
+    board_kind: str
+    expected: int
+    inspect: object
+    compare: object
+
+
+ADAPTIVE = StoreContract(APPLICATION_ID, "adaptive-ranking", 25,
+                         lambda *a, **kw: inspect_archive(*a, **kw),
+                         lambda *a, **kw: compare_projections(*a, **kw))
 
 
 def canonical(obj):
@@ -32,7 +47,7 @@ def decoded(raw, digest):
 
 
 @contextmanager
-def database(path, *, write=False, initialize=False):
+def database(path, *, write=False, initialize=False, contract=ADAPTIVE):
     path = Path(path).resolve()
     if initialize:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -53,10 +68,10 @@ def database(path, *, write=False, initialize=False):
                 alias TEXT NOT NULL COLLATE NOCASE, received_utc TEXT NOT NULL,
                 data TEXT NOT NULL, digest TEXT NOT NULL)""")
             db.execute("CREATE INDEX submissions_alias ON submissions(alias,id)")
-            db.execute(f"PRAGMA application_id={APPLICATION_ID}")
+            db.execute(f"PRAGMA application_id={contract.application_id}")
             db.execute(f"PRAGMA user_version={DB_VERSION}")
         else:
-            require(app == APPLICATION_ID and version == DB_VERSION, "not a fresh adaptive ranking database")
+            require(app == contract.application_id and version == DB_VERSION, "wrong ranking database contract")
         yield db
         db.commit()
     except BaseException:
@@ -81,8 +96,8 @@ def read_raw(path):
     return raw
 
 
-def project(raw, commit, lock):
-    p = inspect_archive(raw, approved_commit=commit, approved_lock=lock)
+def project(raw, commit, lock, *, contract=ADAPTIVE):
+    p = contract.inspect(raw, approved_commit=commit, approved_lock=lock)
     # Do not pass arbitrary client-controlled scope fields to the board.
     p["machine"] = safe_machine(p["machine"])
     scope = p["cpu_scope"]
@@ -90,15 +105,15 @@ def project(raw, commit, lock):
     return p
 
 
-def initialize(path, raw, alias, *, commit, lock, expected_digest):
+def initialize(path, raw, alias, *, commit, lock, expected_digest, contract=ADAPTIVE):
     alias = checked_alias(alias)
     require(sha256(raw).hexdigest() == expected_digest, "reference digest mismatch")
-    p = project(raw, commit, lock)
-    require(p["expected"] == p["valid"] == 25, "reference requires all 25 valid metrics")
+    p = project(raw, commit, lock, contract=contract)
+    require(p["expected"] == p["valid"] == contract.expected, f"reference requires all {contract.expected} valid metrics")
     cfg = {"revision": 1, "commit": commit, "lock_sha256": lock,
            "reference_alias": alias, "reference": p}
     data, digest = encoded(cfg)
-    with database(path, initialize=True) as db:
+    with database(path, initialize=True, contract=contract) as db:
         db.execute("INSERT INTO configuration VALUES(1,?,?)", (data, digest))
     return {"series_sha256": digest, "reference_alias": alias,
             "reference_archive_sha256": expected_digest, "official": False}
@@ -111,11 +126,11 @@ def read_entry(row):
     return alias, received, p
 
 
-def check_submission(db, cfg, alias, p):
+def check_submission(db, cfg, alias, p, *, contract=ADAPTIVE):
     require(alias.casefold() != cfg["reference_alias"].casefold(), "reference alias reserved")
     require(p["archive_sha256"] != cfg["reference"]["archive_sha256"], "reference archive reserved")
     require(p["valid"] > 0, "no valid metrics")
-    compared = compare_projections(cfg["reference"], p)
+    compared = contract.compare(cfg["reference"], p)
     require(any(v is not None for v in compared["indices"].values()), "no comparable metrics")
     row = db.execute("SELECT alias,archive_sha256,received_utc,data,digest FROM submissions WHERE archive_sha256=?",
                      (p["archive_sha256"],)).fetchone()
@@ -137,29 +152,29 @@ def check_submission(db, cfg, alias, p):
     return compared, False
 
 
-def preview(path, raw, alias):
+def preview(path, raw, alias, *, contract=ADAPTIVE):
     alias = checked_alias(alias)
-    with database(path) as db:
+    with database(path, contract=contract) as db:
         cfg = config(db)
         series = encoded(cfg)[1]
     # Numerical evidence is inspected outside the database transaction.
-    p = project(raw, cfg["commit"], cfg["lock_sha256"])
-    with database(path) as db:
+    p = project(raw, cfg["commit"], cfg["lock_sha256"], contract=contract)
+    with database(path, contract=contract) as db:
         cfg = config(db)
         require(encoded(cfg)[1] == series, "series changed during preview")
-        scores, duplicate = check_submission(db, cfg, alias, p)
+        scores, duplicate = check_submission(db, cfg, alias, p, contract=contract)
     return {"alias": alias, "projection": p, "comparison": scores,
             "duplicate": duplicate, "series_sha256": series}
 
 
-def confirm_checked(path, preview_result):
+def confirm_checked(path, preview_result, *, contract=ADAPTIVE):
     """Internal only: consume a server-generated preview, never a client projection."""
     alias = checked_alias(preview_result["alias"])
     p = preview_result["projection"]
-    with database(path, write=True) as db:
+    with database(path, write=True, contract=contract) as db:
         cfg = config(db)
         require(encoded(cfg)[1] == preview_result["series_sha256"], "series changed since preview")
-        _, duplicate = check_submission(db, cfg, alias, p)
+        _, duplicate = check_submission(db, cfg, alias, p, contract=contract)
         if not duplicate:
             data, digest = encoded(p)
             db.execute("INSERT INTO submissions(alias,archive_sha256,received_utc,data,digest) VALUES(?,?,?,?,?)",
@@ -167,13 +182,13 @@ def confirm_checked(path, preview_result):
     return {"added": not duplicate, "alias": alias, "archive_sha256": p["archive_sha256"]}
 
 
-def board(path):
-    with database(path) as db:
+def board(path, *, contract=ADAPTIVE):
+    with database(path, contract=contract) as db:
         cfg = config(db)
         ref = cfg["reference"]
         entries = []
         def entry(alias, received, p, reference=False):
-            c = compare_projections(ref, p)
+            c = contract.compare(ref, p)
             return {"alias": alias, "reference": reference, "received_utc": received,
                     "machine": p["machine"], "cpu_scope": p["cpu_scope"],
                     "archive_sha256": p["archive_sha256"], "valid": p["valid"],
@@ -186,7 +201,7 @@ def board(path):
             if alias not in seen:
                 seen.add(alias)
                 entries.append(entry(alias, received, p))
-        return {"kind": "adaptive-ranking", "revision": 1, "official": False,
+        return {"kind": contract.board_kind, "revision": 1, "official": False,
                 "series_sha256": encoded(cfg)[1], "commit": cfg["commit"],
                 "lock_sha256": cfg["lock_sha256"], "reference_alias": cfg["reference_alias"],
                 "reference_archive_sha256": ref["archive_sha256"],
