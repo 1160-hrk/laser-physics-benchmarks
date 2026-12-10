@@ -1,6 +1,7 @@
 """Synthetic guided workflow tests: no real benchmark or external network."""
 from importlib.util import spec_from_file_location, module_from_spec
 from pathlib import Path
+import json
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 import ssl
@@ -43,6 +44,28 @@ class LabMeasureTests(unittest.TestCase):
         return lab.workflow(self.cfg,self.client,self.root,alias="Machine",
                             ask=Mock(return_value=answer),prepare=self.prepare,
                             execute=self.execute,open_browser=self.browser)
+
+    def test_default_ca_config_without_certificate(self):
+        cfg={**self.cfg,"server":"https://bench.example.invalid",
+             "source_networks":["192.0.2.0/24"],"repository":"https://example.invalid/repo.git",
+             "tls_trust":"default-ca"}
+        path=self.root/"config.json"
+        path.write_text(json.dumps(cfg),encoding="utf-8")
+        with patch.object(lab.ssl,"create_default_context",wraps=ssl.create_default_context) as factory:
+            loaded,client=lab.load_config(path)
+            factory.assert_called_once_with()
+        self.assertEqual(loaded,cfg)
+        self.assertTrue(client.context.check_hostname)
+        self.assertEqual(client.context.verify_mode,ssl.CERT_REQUIRED)
+        self.assertFalse(client.context.hostname_checks_common_name)
+        for invalid in ({**cfg,"server":"https://192.0.2.10"},
+                        {**cfg,"server":"http://bench.example.invalid"},
+                        {**cfg,"server":"https://bench.example.invalid:443"},
+                        {**cfg,"certificate":"unexpected.pem"},
+                        {**cfg,"tls_trust":"insecure"}):
+            path.write_text(json.dumps(invalid),encoding="utf-8")
+            with self.assertRaises(ValueError):
+                lab.load_config(path)
 
     def test_cancel(self):
         self.assertEqual(self.run_flow(""),0)
