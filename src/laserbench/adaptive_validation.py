@@ -18,7 +18,8 @@ from .capacity import (worker_grid, refine_grid, SCREEN_SECONDS, CONFIRM_SECONDS
 from .comparison import identity, index_configs, parallel_metric, positive, require
 from .guidance import NATIVE_PROBES, pool_state
 from .memory_capacity import PROFILES, TRIAL_TIMEOUT, bandwidth_metric
-from .native_capacity import trial_metric
+from .native_capacity import (trial_metric, trial_settings, expensive, finalists_for,
+                              NATIVE_PROTOCOL, NATIVE_REVISION)
 from .registry import cases, get_case
 from .release_review import environment_review
 from .parallel import WORKER_HEADROOM
@@ -123,8 +124,8 @@ def checked_limit(n, ceiling):
     return n
 
 
-def checked_policy(report, kind, env):
-    require(report.get("kind") == kind and report.get("revision") == 1
+def checked_policy(report, kind, env, revision=1):
+    require(report.get("kind") == kind and report.get("revision") == revision
             and report.get("scored") is False and report.get("environment") == env,
             "incompatible metric report")
 
@@ -166,7 +167,7 @@ def inspect_archive(raw, *, approved_commit, approved_lock):
             "explicit reviewed commit and lock required")
     m, files = read_archive(raw)
     require(m.get("schema_version") == 1 and m.get("kind") == "adaptive-suite-candidate"
-            and m.get("suite_revision") == 1 and m.get("scored") is False
+            and m.get("suite_revision") == 2 and m.get("scored") is False
             and m.get("state") in ("completed", "partial"),
             "not a finalized fresh-series candidate")
     env = m["environment"]
@@ -188,6 +189,7 @@ def inspect_archive(raw, *, approved_commit, approved_lock):
             and plan["core_threads"] == 1 and plan["core_repeats"] == 3
             and plan["core_warmup"] is True
             and plan["native_profiles"] == ["standard", "extended"]
+            and plan["native_protocol"] == NATIVE_PROTOCOL
             and plan["memory_profiles"] == ["standard", "extended"]
             and plan["process_case"] == "QD02/quick"
             and plan["memory_trial_timeout_s"] == TRIAL_TIMEOUT,
@@ -268,17 +270,51 @@ def inspect_archive(raw, *, approved_commit, approved_lock):
     def native_value(profile, ident):
         prefix = f"native-{profile}"
         report = files[f"{prefix}/native-capacity.json"]
-        checked_policy(report, "native-capacity-candidate", env)
+        checked_policy(report, "native-capacity-candidate", env, NATIVE_REVISION)
         require(report["profile"] == profile and report["cpu_limit"] == limit
-                and report["timeout_s"] == timeout and report["confirm_repeats"] == CONFIRM_REPEATS,
-                "native protocol mismatch")
+                and report["timeout_s"] == timeout and report["confirm_repeats"] == CONFIRM_REPEATS
+                and report["protocol"] == NATIVE_PROTOCOL, "native protocol mismatch")
         case = get_case(ident, profile)
         def trial(n, phase, i):
             raw = files[f"{prefix}/{ident}-{phase}-{n}-{i}.json"]
-            require(raw.get("timeout_s") == timeout, "native timeout mismatch")
-            value, _ = trial_metric(case, raw, n)
-            return value
-        return replay_search(report["initial_thread_grid"], limit, physical, trial, higher=False)
+            _, _, trial_timeout = trial_settings(case, phase, timeout)
+            require(raw.get("timeout_s") == trial_timeout, "native timeout mismatch")
+            value, _ = trial_metric(case, raw, n, phase)
+            return raw["times_s"] if safe_value(value) is not None else None
+        initial = worker_grid(limit, physical)
+        require(report["initial_thread_grid"] == initial, "native search grid mismatch")
+        rates, screened = {}, set()
+        screening = []
+        for n in initial:
+            values = trial(n, "screen", 1)
+            screened.add(n)
+            value = values[0] if values else None
+            screening.append({"parallelism": n, "value": value})
+            if value is not None:
+                rates[n] = 1/value
+        for n in refine_grid(screened, rates, limit):
+            values = trial(n, "screen", 1)
+            value = values[0] if values else None
+            screening.append({"parallelism": n, "value": value})
+            if value is not None:
+                rates[n] = 1/value
+        finalists = finalists_for(rates)
+        valid = []
+        for n in finalists:
+            groups = [trial(n, "confirm", i+1)
+                      for i in range(1 if expensive(case) else CONFIRM_REPEATS)]
+            if all(g is not None for g in groups):
+                samples = [x for g in groups for x in g]
+                if len(samples) == CONFIRM_REPEATS and all(safe_value(x) is not None for x in samples):
+                    valid.append({"parallelism": n, "value": median(samples), "samples": samples})
+        if not valid:
+            return None
+        best = min(valid, key=lambda r: (r["value"], r["parallelism"]))
+        baseline = next((r for r in valid if r["parallelism"] == 1), None)
+        return {**best, "screening": screening, "confirmations": valid,
+                "baseline_value": baseline["value"] if baseline else None,
+                "speedup_vs_confirmed_one": baseline["value"]/best["value"] if baseline else None,
+                "native_protocol": NATIVE_PROTOCOL}
 
     def memory_value(profile):
         prefix = f"memory-{profile}"

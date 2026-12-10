@@ -33,7 +33,7 @@ def make_archive(root, *, partial=False, factor=1.0, cpus=2):
         row = {"case": case.metadata(), "status": "passed", "timeout_s": timeout,
                "requested_native_threads": threads, "requested_repeats": repeats,
                "requested_warmup": warmup, "times_s": [elapsed]*repeats, "median_s": elapsed,
-               "checks": [{"passed": True, "warmup": i == 0} for i in range(repeats+1)],
+               "checks": [{"passed": True, "warmup": warmup and i == 0} for i in range(repeats+int(warmup))],
                "native_threadpools": [{"num_threads": threads}]}
         if partial and case.id == "NM02" and case.profile == "extended":
             row.update(status="skipped", reason="synthetic_memory_skip")

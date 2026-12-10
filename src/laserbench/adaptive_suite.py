@@ -9,7 +9,7 @@ from .comparison import identity, single_metric
 from .cpu_scope import describe_cpu_scope
 from .environment import metadata
 from .memory_capacity import run_memory_capacity
-from .native_capacity import run_native_capacity
+from .native_capacity import run_native_capacity, NATIVE_PROTOCOL
 from .registry import cases
 from .runner import run_case, save_json
 
@@ -43,13 +43,14 @@ def run_adaptive_suite(output_dir, timeout=1800, *,
     lock = Path(__file__).resolve().parents[2] / "uv.lock"
     manifest = {
         "schema_version": 1, "kind": "adaptive-suite-candidate",
-        "suite_revision": 1, "scored": False,
+        "suite_revision": 2, "scored": False,
         "environment": env, "cpu_scope": scope(),
         "lock_sha256": sha256(lock.read_bytes()).hexdigest() if lock.is_file() else None,
         "started_utc": utc(), "state": "running", "stages": [],
         "plan": {"core_cases": [c.metadata() for c in core],
                  "core_threads": 1, "core_repeats": 3, "core_warmup": True,
                  "native_profiles": list(PROFILES), "memory_profiles": list(PROFILES),
+                 "native_protocol": NATIVE_PROTOCOL,
                  "process_case": "QD02/quick",
                  "core_native_timeout_s": timeout,
                  "process_worker_timeout_s": timeout,

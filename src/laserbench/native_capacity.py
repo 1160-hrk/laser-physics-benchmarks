@@ -3,7 +3,7 @@ from pathlib import Path
 from statistics import median
 
 from .capacity import worker_grid, refine_grid
-from .comparison import identity, single_metric
+from .comparison import identity, single_metric, positive
 from .environment import metadata
 from .guidance import NATIVE_PROBES, pool_state
 from .parallel import cpu_limit
@@ -11,15 +11,41 @@ from .registry import get_case
 from .runner import run_case, save_json
 
 CONFIRM_REPEATS = 3
+NATIVE_REVISION = 2
+NATIVE_PROTOCOL = "full-size-screen-confirm-v2"
 
 
-def trial_metric(case, row, threads):
+def expensive(case):
+    # Fixed workload-based rule, never dependent on hardware timing.
+    return case.id == "NM02" and case.profile == "extended"
+
+
+def trial_settings(case, phase, timeout):
+    if phase == "screen":
+        return 1, not expensive(case), timeout
+    if phase == "confirm":
+        # Keep independent launches for inexpensive kernels; amortize the
+        # full-sized warmup of the expensive eigensystem only.
+        return (CONFIRM_REPEATS, True, 2 * timeout) if expensive(case) else (1, True, timeout)
+    raise ValueError("unknown native trial phase")
+
+
+def finalists_for(rates):
+    # Always confirm the baseline, even if screening was invalid.
+    return sorted({1, *sorted(rates, key=lambda n: (-rates[n], n))[:2]})
+
+
+def trial_metric(case, row, threads, phase="screen"):
+    repeats, warmup, _ = trial_settings(case, phase, 1)
     if (identity(row["case"]) != identity(case.metadata())
             or row.get("requested_native_threads") != threads
-            or row.get("requested_repeats") != 1
-            or row.get("requested_warmup") is not True):
+            or row.get("requested_repeats") != repeats
+            or row.get("requested_warmup") is not warmup):
         return None, "trial_contract_mismatch"
-    return single_metric(row)
+    value, reason = single_metric(row)
+    if value is not None and (not positive(value) or not 1e-12 <= value <= 1e18):
+        return None, "timing_out_of_range"
+    return value, reason
 
 
 def run_native_capacity(output_dir, profile="standard", timeout=300, *,
@@ -32,7 +58,8 @@ def run_native_capacity(output_dir, profile="standard", timeout=300, *,
     directory = Path(output_dir)
     directory.mkdir(parents=True, exist_ok=False)
     report = {
-        "kind": "native-capacity-candidate", "revision": 1, "scored": False,
+        "kind": "native-capacity-candidate", "revision": NATIVE_REVISION, "scored": False,
+        "protocol": NATIVE_PROTOCOL,
         "profile": profile, "environment": env, "cpu_limit": limit,
         "initial_thread_grid": initial, "timeout_s": timeout,
         "confirm_repeats": CONFIRM_REPEATS, "state": "running", "cases": [],
@@ -51,8 +78,9 @@ def run_native_capacity(output_dir, profile="standard", timeout=300, *,
 
             def trial(n, phase, index):
                 print(f"Native {ident} {phase}: {n} requested threads", flush=True)
-                raw = execute(case, repeats=1, threads=n, timeout=timeout, warmup=True)
-                elapsed, reason = trial_metric(case, raw, n)
+                repeats, warmup, trial_timeout = trial_settings(case, phase, timeout)
+                raw = execute(case, repeats=repeats, threads=n, timeout=trial_timeout, warmup=warmup)
+                elapsed, reason = trial_metric(case, raw, n, phase)
                 name = f"{ident}-{phase}-{n}-{index}.json"
                 save_json(raw, directory / name)
                 result["trials"].append({
@@ -60,37 +88,49 @@ def run_native_capacity(output_dir, profile="standard", timeout=300, *,
                     "reason": reason, "pool_state": pool_state(raw), "report": name,
                 })
                 checkpoint()
-                return elapsed
+                return elapsed, (raw["times_s"] if elapsed is not None else None)
 
             screened, rates = set(), {}
             for n in initial:
                 screened.add(n)
-                elapsed = trial(n, "screen", 1)
+                elapsed, _ = trial(n, "screen", 1)
                 if elapsed is not None:
                     rates[n] = 1 / elapsed
             for n in refine_grid(screened, rates, limit):
                 screened.add(n)
-                elapsed = trial(n, "screen", 1)
+                elapsed, _ = trial(n, "screen", 1)
                 if elapsed is not None:
                     rates[n] = 1 / elapsed
 
-            finalists = sorted(rates, key=lambda n: (-rates[n], n))[:2]
-            # Alternate finalist order within confirmation rounds to reduce
-            # systematic drift caused by always running one finalist first.
+            finalists = finalists_for(rates)
+            result["finalists"] = finalists
+            # Independent launches and alternating order for ordinary cases.
+            # For the expensive fixed workload, use one warm worker per
+            # finalist, regenerating and validating the input each repetition.
             samples = {n: [] for n in finalists}
-            for i in range(CONFIRM_REPEATS):
+            rounds = 1 if expensive(case) else CONFIRM_REPEATS
+            for i in range(rounds):
                 order = finalists if i % 2 == 0 else list(reversed(finalists))
                 for n in order:
-                    samples[n].append(trial(n, "confirm", i + 1))
+                    value, raw_times = trial(n, "confirm", i + 1)
+                    if value is None:
+                        samples[n].append(None)
+                    else:
+                        samples[n].extend(raw_times)
             for n in finalists:
-                if all(v is not None for v in samples[n]):
+                if len(samples[n]) == CONFIRM_REPEATS and all(v is not None for v in samples[n]):
                     result["confirmed"].append({
                         "requested_threads": n, "median_s": median(samples[n]),
                         "samples_s": samples[n],
                     })
+            result["baseline_confirmed"] = next(
+                (row for row in result["confirmed"] if row["requested_threads"] == 1), None)
             if result["confirmed"]:
                 result["best_confirmed"] = min(result["confirmed"],
                     key=lambda r: (r["median_s"], r["requested_threads"]))
+                baseline = result["baseline_confirmed"]
+                result["speedup_vs_confirmed_one"] = (
+                    baseline["median_s"] / result["best_confirmed"]["median_s"] if baseline else None)
                 result["state"] = "completed"
             else:
                 result["state"] = "unavailable"
