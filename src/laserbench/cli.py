@@ -34,6 +34,9 @@ def main(argv=None):
     b.add_argument("--timeout",type=positive_int,default=1800)
     b.add_argument("--ac",choices=("yes","no","unknown"),default="unknown")
     b.add_argument("--power-mode",choices=("normal","performance","power-saving","unknown"),default="unknown")
+    capacity = sub.add_parser("capacity", help="candidate adaptive CPU throughput measurement")
+    capacity.add_argument("--output-dir", type=Path, required=True)
+    capacity.add_argument("--timeout", type=positive_int, default=300)
     r = sub.add_parser("run")
     r.add_argument("--profile", default="smoke",
                    choices=("smoke", "quick", "standard", "extended"))
@@ -338,6 +341,19 @@ def main(argv=None):
             return 0 if not board["excluded"] else 2
         except (ValueError,OSError,TypeError,KeyError,AttributeError,OverflowError,BadZipFile,RuntimeError,RecursionError,EOFError,zlib.error) as exc:
             p.error(str(exc))
+    if args.command=="capacity":
+        from .capacity import run_capacity
+        try:
+            result = run_capacity(args.output_dir, args.timeout)
+        except KeyboardInterrupt:
+            return 130
+        except (ValueError, OSError) as exc:
+            p.error(str(exc))
+        best = result["best_confirmed"]
+        if best is not None:
+            print(f"Best confirmed: {best['median_jobs_per_s']:.3f} jobs/s at {best['workers']} workers")
+        print(f"Capacity report: {args.output_dir / 'capacity.json'}")
+        return 0 if best is not None else 1
     if args.command=="benchmark":
         from .benchmark_suite import run_suite
         output=args.output_dir or Path("results")/(
