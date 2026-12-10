@@ -26,6 +26,10 @@ def run_case(case, repeats=3, threads=1, timeout=300, warmup=True, isolate_inter
         expected=custom_case(case.id,case.parameters["n"],case.parameters.get("side"))
         if case.metadata()!=expected.metadata() or diagnostic or diagnostic_memory_mb is not None:
             raise ValueError("invalid custom worker contract")
+    if case.profile=="custom-tdse":
+        from .tdse_tuning import reconstruct
+        if case.metadata()!=reconstruct(case.parameters).metadata() or diagnostic or diagnostic_memory_mb is not None:
+            raise ValueError("invalid custom TDSE worker contract")
     case_info = case.metadata()
     estimated_bytes=case.estimated_bytes
     if diagnostic_memory_mb is not None and not diagnostic:
@@ -57,6 +61,11 @@ def run_case(case, repeats=3, threads=1, timeout=300, warmup=True, isolate_inter
         cmd += ["--custom-n",str(case.parameters["n"])]
         if "side" in case.parameters:
             cmd += ["--custom-side",str(case.parameters["side"])]
+    if case.profile=="custom-tdse":
+        cmd += ["--custom-n",str(case.parameters["n"]),
+                "--tdse-bandwidth",str(case.parameters["bandwidth"]),
+                "--tdse-duration",str(case.parameters["duration"]),
+                "--tdse-method",case.parameters["method"]]
     if diagnostic:
         cmd.append("--chemistry-diagnostic")
     if diagnostic_memory_mb is not None:
