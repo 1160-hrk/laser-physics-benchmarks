@@ -109,7 +109,7 @@ class DistributionTests(unittest.TestCase):
         self.assertEqual(run.returncode,0,run.stderr)
         args=(launch.parent/"launcher"/"args.txt").read_text().splitlines()
         self.assertEqual(args[:7],["run","--locked","--python","3.12","python","-u","scripts/lab_measure.py"])
-        self.assertEqual(args[7:],["--config",str(launch.parent/"lab-config.json")])
+        self.assertEqual(args[7:],["--config",str((launch.parent/"lab-config.json").resolve())])
 
     def test_bad_tools_digest_or_members(self):
         with self.assertRaises(ValueError):
