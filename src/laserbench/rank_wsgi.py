@@ -5,6 +5,7 @@ The application must be instantiated once in a single process.
 """
 from collections import deque
 from http import HTTPStatus
+from ipaddress import IPv4Address
 import json
 import os
 from pathlib import Path
@@ -32,16 +33,35 @@ def checked_host(host):
     return host.lower()
 
 
+def checked_pilot_host(host,mode,pilot):
+    """An optional, exact external IPv4 authority; never a bind address."""
+    if pilot=="":
+        return None
+    require(mode=="open-lab","pilot authority requires explicit open-lab mode")
+    primary=checked_host(host)
+    require(primary.startswith("127.0.0.1:"),"pilot requires a loopback primary authority")
+    name,sep,port=checked_host(pilot).partition(":")
+    ip=IPv4Address(name)
+    require(sep and 1024<=int(port)<=65535 and port==str(int(port))
+            and name==str(ip),"canonical IPv4:port required")
+    require(not (ip.is_loopback or ip.is_unspecified or ip.is_multicast
+                 or ip.is_link_local or ip.is_reserved),"invalid pilot IPv4 address")
+    return f"{ip}:{port}"
+
+
 class Application:
-    def __init__(self,db_path,host,*,mode="managed"):
+    def __init__(self,db_path,host,*,mode="managed",pilot_host=""):
         self.db_path=Path(db_path).resolve()
         self.host=checked_host(host)
         with store.database(self.db_path) as db:
             members.managed(db)
         require(mode in ("managed","open-lab"),"unknown ranking access mode")
         self.mode=mode
+        self.pilot_host=checked_pilot_host(self.host,mode,pilot_host)
+        self.hosts={self.host} | ({self.pilot_host} if self.pilot_host else set())
         self.pending=OpenPending(self.db_path) if mode=="open-lab" else Pending(self.db_path)
         self.browser=OpenBrowser(self.db_path,self.host) if mode=="open-lab" else Browser(self.db_path,self.host)
+        self.pilot_browser=OpenBrowser(self.db_path,self.pilot_host) if self.pilot_host else None
         self.lock=Lock()
         self.requests=deque()
 
@@ -79,7 +99,7 @@ class Application:
             return self.response(start_response,status,result)
         # Trust only the WSGI server's scheme, never a client forwarding header.
         if (environ.get("wsgi.url_scheme")!="https" or
-                environ.get("HTTP_HOST","").lower()!=self.host or
+                environ.get("HTTP_HOST","").lower() not in self.hosts or
                 environ.get("SCRIPT_NAME","")!=""):
             return respond(403,{"error":"HTTPS and configured host required"})
         # Preview tickets are process-local; no multi-process deployment.
@@ -119,7 +139,8 @@ class Application:
                 return raw
 
             if path in ROUTES:
-                status,body,cookie=self.browser.handle(environ,method,path,query,read_body)
+                browser=self.pilot_browser if environ.get("HTTP_HOST","").lower()==self.pilot_host else self.browser
+                status,body,cookie=browser.handle(environ,method,path,query,read_body)
                 return self.html_response(start_response,status,body,cookie)
             # Browser cookies never authorize the bearer-only API.
             if "HTTP_ORIGIN" in environ or "HTTP_SEC_FETCH_SITE" in environ:
@@ -137,9 +158,9 @@ class Application:
             self.lock.release()
 
 
-def create_app(db_path,host,*,mode="managed"):
+def create_app(db_path,host,*,mode="managed",pilot_host=""):
     """Create a single WSGI application with an explicit database and HTTPS Host."""
-    return Application(db_path,host,mode=mode)
+    return Application(db_path,host,mode=mode,pilot_host=pilot_host)
 
 
 def from_environment():
@@ -147,4 +168,5 @@ def from_environment():
     path=os.environ.get("LASERBENCH_RANKING_DB","")
     host=os.environ.get("LASERBENCH_RANKING_HOST","")
     require(path and Path(path).is_absolute(),"configure an absolute ranking database path")
-    return create_app(path,host,mode=os.environ.get("LASERBENCH_RANKING_MODE","managed"))
+    return create_app(path,host,mode=os.environ.get("LASERBENCH_RANKING_MODE","managed"),
+                      pilot_host=os.environ.get("LASERBENCH_RANKING_PILOT_HOST",""))

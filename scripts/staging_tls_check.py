@@ -143,7 +143,7 @@ def main():
         cert,key=root/"cert.pem",root/"key.pem"
         subprocess.run(["openssl","req","-x509","-newkey","rsa:2048","-nodes",
                         "-days","1","-subj","/CN=127.0.0.1",
-                        "-addext","subjectAltName=IP:127.0.0.1",
+                        "-addext","subjectAltName=IP:127.0.0.1,IP:192.0.2.10",
                         "-keyout",str(key),"-out",str(cert)],
                        check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=30)
         # Reserve a candidate ephemeral port, then close it before Gunicorn binds.
@@ -158,6 +158,7 @@ def main():
              "LASERBENCH_STAGING_KEY":str(key)}
         env.pop("GUNICORN_CMD_ARGS",None)
         env["LASERBENCH_RANKING_MODE"]="managed"
+        env.pop("LASERBENCH_RANKING_PILOT_HOST",None)
         context=ssl.create_default_context(cafile=str(cert))
         command=[str(Path(sys.executable).parent/"gunicorn"),"--config",
                  str(ROOT/"deployment/gunicorn_staging.py"),"laserbench.rank_wsgi:from_environment()"]
@@ -272,6 +273,37 @@ def main():
                 require(cb.aliases()=={"aliases":["Other"]},"existing ownership changed")
                 members.admin_remove(db,ph)
                 require(cb.board()["submission_count"]==1,"local administrator removal failed")
+            # Exercise the actual external URL's Host and IP identity, without
+            # binding or connecting to any external network.
+            pilot="192.0.2.10:18443"
+            pilot_env={**open_env,"LASERBENCH_RANKING_PILOT_HOST":pilot}
+            with running_server(command,pilot_env,root,port,context,expected_status=200):
+                def pilot_request(path,headers=None,address="192.0.2.10"):
+                    conn=HTTPSConnection(address,18443,context=context,timeout=3)
+                    conn._create_connection=lambda address,timeout,source_address: socket.create_connection(
+                        ("127.0.0.1",port),timeout,source_address)
+                    try:
+                        conn.request("GET",path,headers=headers or {})
+                        response=conn.getresponse()
+                        return response.status,response.read()
+                    finally:
+                        conn.close()
+                status,body=pilot_request("/")
+                require(status==200 and b"NewMachine" in body,"pilot browser failed")
+                require(pilot_request("/machine?alias=NewMachine")[0]==200,"pilot detail failed")
+                require(pilot_request("/v1/board")[0]==200,"pilot API failed")
+                require(pilot_request("/",{"Origin":"https://"+host})[0]==403,"cross-origin pilot accepted")
+                require(pilot_request("/",{"Origin":"https://"+pilot})[0]==200,"same-origin pilot rejected")
+                require(pilot_request("/",{"Host":"unknown.invalid"})[0]==403,"unknown authority accepted")
+                require(request(port,context,"GET","/")[0]==200,"loopback browser lost")
+                try:
+                    pilot_request("/",address="192.0.2.11")
+                except ssl.SSLCertVerificationError:
+                    pass
+                else:
+                    raise RuntimeError("incorrect pilot certificate identity accepted")
+            print("Pilot authority TLS smoke passed: exact external IP identity, loopback preservation, origin isolation.")
+
             print("Open lab TLS smoke passed: no sign-in, anonymous submission, replay, duplicate, "
                   "administrator-only deletion, verified database and managed-mode rollback.")
 

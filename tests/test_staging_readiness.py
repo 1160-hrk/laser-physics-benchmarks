@@ -78,6 +78,26 @@ class StagingReadinessTests(unittest.TestCase):
         result=check.run({**self.env,"LASERBENCH_RANKING_DB":str(p)},self.uid,runtime=self.runtime)
         self.assertFalse(result["checks"]["verified_database_snapshot"])
 
+    def test_pilot_requires_exact_mode_and_certificate_identity(self):
+        pilot={**self.env,"LASERBENCH_RANKING_MODE":"open-lab",
+               "LASERBENCH_RANKING_PILOT_HOST":"192.0.2.10:18443"}
+        missing=check.run(pilot,self.uid,runtime=self.runtime)
+        self.assertTrue(missing["checks"]["configuration_and_permissions"])
+        self.assertFalse(missing["checks"]["certificate_key_and_expiry"])
+        for invalid in ({**pilot,"LASERBENCH_RANKING_MODE":"managed"},
+                        {**pilot,"LASERBENCH_RANKING_PILOT_HOST":"0.0.0.0:18443"},
+                        {**pilot,"LASERBENCH_RANKING_PILOT_HOST":"example.invalid:18443"},
+                        {**pilot,"LASERBENCH_RANKING_PILOT_HOST":"192.0.2.10:443"}):
+            result=check.run(invalid,self.uid,runtime=self.runtime)
+            self.assertFalse(result["checks"]["configuration_and_permissions"])
+        subprocess.run(["openssl","req","-x509","-newkey","rsa:2048","-nodes","-days","1",
+                        "-subj","/CN=127.0.0.1","-addext","subjectAltName=IP:127.0.0.1,IP:192.0.2.10",
+                        "-keyout",str(self.key),"-out",str(self.cert)],
+                       check=True,capture_output=True,timeout=30)
+        self.key.chmod(0o600)
+        self.cert.chmod(0o600)
+        self.assertTrue(check.run(pilot,self.uid,runtime=self.runtime)["passed"])
+
     def test_root_rejected(self):
         self.assertFalse(check.run(self.env,0,runtime=self.runtime)["passed"])
 
