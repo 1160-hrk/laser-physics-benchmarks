@@ -103,9 +103,9 @@ def reconstruct(params):
                      params.get("model",CHAIN),params.get("coupling",1.))
 
 
-def sample(case,row,threads):
+def sample(case,row,threads,*,warmup=True):
     if (row.get("case")!=case.metadata() or row.get("requested_native_threads")!=threads
-            or row.get("requested_repeats")!=1 or row.get("requested_warmup") is not True):
+            or row.get("requested_repeats")!=1 or row.get("requested_warmup") is not warmup):
         return None
     obs=row.get("native_observation") or {}
     if obs.get("pool_observation")=="reported_mismatch":

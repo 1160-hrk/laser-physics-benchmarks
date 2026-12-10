@@ -47,6 +47,9 @@ def valid_job(case,row,threads):
         return False
     if case.id in ("NM01","NM02") and obs.get("pool_observation")=="reported_mismatch":
         return False
+    if case.profile=="custom-tdse":
+        from .tdse_tuning import sample
+        return sample(case,row,threads,warmup=False) is not None
     if case.id=="NM04" and row.get("requested_fft_workers")!=threads:
         return False
     value,_=single_metric(row)
@@ -54,7 +57,7 @@ def valid_job(case,row,threads):
 
 
 def measure(case,p,t,jobs,timeout,journal,*,cpu,memory=available_memory,
-            pool_factory=WarmPool,stopped=lambda:False,job_limit=MAX_JOBS):
+            pool_factory=WarmPool,stopped=lambda:False,job_limit=MAX_JOBS,deadline=None):
     if (not all(type(x) is int and x>0 for x in (p,t,jobs,cpu,timeout))
             or type(job_limit) is not int or not 1<=job_limit<=max(MAX_JOBS,5*cpu)
             or p*t>cpu or p>jobs or jobs>job_limit):
@@ -68,17 +71,26 @@ def measure(case,p,t,jobs,timeout,journal,*,cpu,memory=available_memory,
          "shutdown_s":None,"makespan_s":None,"startup":None}
     if p*per>available//2:
         return {**row,"state":"skipped","reason":"memory_budget"}
+    def remaining_timeout():
+        return timeout if deadline is None else min(timeout,int(deadline-perf_counter()))
+    if remaining_timeout()<1:
+        return {**row,"state":"budget_exhausted","reason":"deadline"}
     try:
         with Path(journal).open("x",encoding="utf-8") as log:
             started=perf_counter()
-            with pool_factory(case,p,timeout,fixed=True,threads=t) as pool:
+            with pool_factory(case,p,max(1,remaining_timeout()),fixed=True,threads=t) as pool:
                 row["startup_s"]=perf_counter()-started
                 row["startup"]=pool.startup
                 while row["attempted_jobs"]<jobs and not stopped():
+                    left=remaining_timeout()
+                    if left<1:
+                        row.update(state="budget_exhausted",reason="deadline")
+                        break
                     first=row["attempted_jobs"]
                     size=min(p,jobs-first)
                     start=perf_counter()
-                    batch=pool.batch(list(range(first,first+size)))
+                    ids=list(range(first,first+size))
+                    batch=pool.batch(ids) if deadline is None else pool.batch(ids,timeout=left)
                     elapsed=perf_counter()-start
                     if len(batch)!=size:
                         raise ProtocolError("incomplete batch")
@@ -97,6 +109,8 @@ def measure(case,p,t,jobs,timeout,journal,*,cpu,memory=available_memory,
             row["shutdown_s"]=perf_counter()-shutdown_start
             if stopped():
                 row.update(state="interrupted",reason="interrupt")
+            elif deadline is not None and perf_counter()>=deadline:
+                row.update(state="budget_exhausted",reason="deadline",makespan_s=None)
             elif row["state"]=="running":
                 if row["valid_jobs"]==row["attempted_jobs"]==jobs:
                     row.update(state="completed",makespan_s=row["startup_s"]+

@@ -25,6 +25,10 @@ class WarmWorker:
             from .custom_tuning import custom_case
             if not fixed or case.metadata()!=custom_case(case.id,case.parameters["n"],case.parameters.get("side")).metadata():
                 raise ValueError("invalid custom warm worker contract")
+        if case.profile=="custom-tdse":
+            from .tdse_tuning import reconstruct
+            if not fixed or case.metadata()!=reconstruct(case.parameters).metadata():
+                raise ValueError("invalid custom TDSE warm worker contract")
         self.threads=threads
         self.timeout=timeout
         self.fixed=fixed
@@ -49,6 +53,13 @@ class WarmWorker:
             cmd.extend(["--custom-n",str(self.case.parameters["n"])])
             if "side" in self.case.parameters:
                 cmd.extend(["--custom-side",str(self.case.parameters["side"])])
+        if self.case.profile=="custom-tdse":
+            params=self.case.parameters
+            cmd.extend(["--threads",str(self.threads),"--custom-n",str(params["n"]),
+                        "--tdse-bandwidth",str(params["bandwidth"]),"--tdse-duration",str(params["duration"]),
+                        "--tdse-method",params["method"]])
+            if "model" in params:
+                cmd.extend(["--tdse-model",params["model"],"--tdse-coupling",str(params["coupling"])])
         self.process=subprocess.Popen(
             cmd,
             env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
@@ -62,6 +73,13 @@ class WarmWorker:
         if self.case.id in ("NM01","NM02","NM04") and (warmup.get("case")!=self.case.metadata() or
                 (warmup.get("native_observation") or {}).get("requested_threads")!=self.threads):
             raise ProtocolError("hybrid warmup identity mismatch")
+        if self.case.profile=="custom-tdse":
+            from .tdse_tuning import sample
+            obs=warmup.get("native_observation") or {}
+            raw={**warmup,"requested_native_threads":self.threads,"requested_repeats":1,
+                 "requested_warmup":False}
+            if obs.get("requested_threads")!=self.threads or sample(self.case,raw,self.threads,warmup=False) is None:
+                raise ProtocolError("TDSE warmup validation failed")
         if warmup.get("status")!="passed":
             raise ProtocolError("worker warmup failed")
         # A venv launcher can have a different PID from the actual interpreter.
@@ -185,7 +203,12 @@ class WarmPool:
                 w.close(kill=True)
             raise
 
-    def batch(self,ids):
+    def batch(self,ids,timeout=None):
+        if timeout is not None:
+            if timeout<=0:
+                raise ValueError("positive batch timeout required")
+            for w in self.workers:
+                w.timeout=timeout
         # Preserve the original batch barrier and fixed variant order.
         futures=[self.executor.submit(w.run,i) for w,i in zip(self.workers,ids)]
         return [f.result() for f in futures]

@@ -16,18 +16,33 @@ def emit(obj):
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("case",choices=("QD01","QD02","NM01","NM02","NM04"))
-    p.add_argument("profile",choices=("smoke","quick","standard","extended","custom"))
+    p.add_argument("profile",choices=("smoke","quick","standard","extended","custom","custom-tdse"))
     p.add_argument("--fixed",action="store_true")
     p.add_argument("--threads",type=int,default=1)
     p.add_argument("--custom-n",type=int)
     p.add_argument("--custom-side",type=int)
+    p.add_argument("--tdse-bandwidth",type=float)
+    p.add_argument("--tdse-duration",type=float)
+    p.add_argument("--tdse-method")
+    p.add_argument("--tdse-model")
+    p.add_argument("--tdse-coupling",type=float)
     a=p.parse_args()
     if (a.threads < 1 or int(os.environ.get("LASERBENCH_NATIVE_THREADS","1")) != a.threads
             or (a.case in ("NM01","NM02","NM04") and not a.fixed)
-            or (a.case in ("QD01","QD02") and (a.threads != 1 or a.profile == "extended"))):
+            or (a.case in ("QD01","QD02") and a.profile!="custom-tdse" and (a.threads != 1 or a.profile == "extended"))):
         p.error("unsupported warm worker policy")
     try:
-        if a.profile=="custom":
+        tdse_options=(a.tdse_bandwidth,a.tdse_duration,a.tdse_method,a.tdse_model,a.tdse_coupling)
+        if a.profile!="custom-tdse" and any(v is not None for v in tdse_options):
+            raise ValueError("TDSE options require custom-tdse profile")
+        if a.profile=="custom-tdse":
+            from .tdse_tuning import tdse_case,CHAIN
+            if not a.fixed or a.case!="QD01" or a.custom_side is not None:
+                raise ValueError("invalid custom TDSE worker options")
+            base=tdse_case(a.custom_n,a.tdse_bandwidth,a.tdse_duration,a.tdse_method,
+                           a.tdse_model if a.tdse_model is not None else CHAIN,
+                           a.tdse_coupling if a.tdse_coupling is not None else 1.)
+        elif a.profile=="custom":
             from .custom_tuning import custom_case
             if not a.fixed:
                 raise ValueError("custom warm workers require fixed input")
@@ -47,7 +62,7 @@ def main():
         with threadpool_limits(limits=a.threads):
             with redirect_stdout(sys.stderr):
                 warmup=_execute(base,1,False,True)
-            if a.case in ("NM01","NM02","NM04"):
+            if a.case in ("NM01","NM02","NM04") or a.profile=="custom-tdse":
                 warmup["case"]=base.metadata()
             emit({"event":"ready","warmup":warmup,"compute_pid":os.getpid()})
             if warmup.get("status")!="passed":

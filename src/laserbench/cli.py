@@ -72,6 +72,17 @@ def main(argv=None):
     tdse.add_argument("--timeout",type=int,default=300)
     tdse.add_argument("--methods",nargs="+",choices=("dop853-csr","dop853-dense","dop853-stencil","radau-csc","radau-dense"))
     tdse.add_argument("--output-dir",type=Path,required=True)
+    tb = sub.add_parser("tdse-batch",help="budget-aware finite-job TDSE method/process/thread tuning")
+    tb.add_argument("--n",type=int,required=True)
+    tb.add_argument("--bandwidth",type=float,default=60.)
+    tb.add_argument("--duration",type=float,default=40.)
+    tb.add_argument("--model",choices=("driven-open-chain-v1","noncommuting-chain-v1"),default="noncommuting-chain-v1")
+    tb.add_argument("--coupling",type=float,default=1.)
+    tb.add_argument("--jobs",type=int,required=True)
+    tb.add_argument("--budget",type=int,default=600)
+    tb.add_argument("--timeout",type=int,default=120)
+    tb.add_argument("--methods",nargs="+",choices=("dop853-csr","dop853-dense","dop853-stencil","radau-csc","radau-dense"))
+    tb.add_argument("--output-dir",type=Path,required=True)
     joint = sub.add_parser("tdse-tune",help="budget-aware joint TDSE method/thread tuning")
     joint.add_argument("--n",type=int,required=True)
     joint.add_argument("--bandwidth",type=float,default=60.)
@@ -466,6 +477,21 @@ def main(argv=None):
         except (ValueError, OSError, TypeError, KeyError, BadZipFile,
                 OverflowError, RecursionError, zlib.error) as exc:
             p.error(str(exc))
+    if args.command=="tdse-batch":
+        from .tdse_batch import tune_tdse_batch
+        from .tdse_tuning import METHODS
+        try:
+            result=tune_tdse_batch(args.n,args.bandwidth,args.duration,args.jobs,args.output_dir,
+                     model=args.model,coupling=args.coupling,budget=args.budget,timeout=args.timeout,
+                     methods=tuple(args.methods or METHODS))
+        except (ValueError,OSError) as exc:
+            p.error(str(exc))
+        if result["recommendation"]:
+            for label in ("fastest","recommended"):
+                r=result["recommendation"][label]
+                print(f"{label}: {r['method']}, {r['processes']} processes x {r['threads_per_process']} requested threads; {r['median_s']:.5g} s")
+        print(f"Local TDSE batch report: {args.output_dir / 'tdse-batch.json'}")
+        return 130 if result["state"]=="interrupted" else 0 if result["state"] in ("completed","partial") else 1
     if args.command=="tdse-tune":
         from .tdse_joint import tune_joint
         from .tdse_tuning import METHODS
