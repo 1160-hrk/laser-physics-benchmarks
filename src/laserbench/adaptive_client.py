@@ -25,10 +25,10 @@ class AdaptiveClient(Client):
                             "application/json")
 
 
-def check_board(board, cfg):
-    require(board.get("kind") == "adaptive-ranking" and board.get("revision") == 1
+def check_board(board, cfg, *, kind="adaptive-ranking"):
+    require(board.get("kind") == kind and board.get("revision") == 1
             and board.get("reference_archive_sha256") == cfg["reference_archive_sha256"]
             and board.get("series_sha256") == cfg["series_sha256"]
             and board.get("commit") == cfg["measurement_commit"]
             and board.get("lock_sha256") == cfg["lock_sha256"],
-            "server no longer matches the administrator-approved adaptive series")
+            "server no longer matches the administrator-approved ranking series")

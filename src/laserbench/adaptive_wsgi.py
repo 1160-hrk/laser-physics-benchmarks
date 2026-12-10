@@ -23,12 +23,14 @@ class Application:
     response = LegacyTransport.response
     html_response = LegacyTransport.html_response
 
-    def __init__(self, db_path, host):
+    def __init__(self, db_path, host, *, backend=store, default_metric="core"):
         self.db_path = Path(db_path).resolve()
         self.host = checked_host(host)
-        with store.database(self.db_path) as db:
-            store.config(db)
-        self.pending = Pending(self.db_path)
+        self.backend=backend
+        self.default_metric=default_metric
+        with backend.database(self.db_path) as db:
+            backend.config(db)
+        self.pending = Pending(self.db_path,backend=backend)
         self.lock = Lock()
         self.requests = deque()
 
@@ -82,10 +84,10 @@ class Application:
                 try:
                     q = parse_qs(query, keep_blank_values=True, strict_parsing=True, max_num_fields=2)
                     require(all(len(v) == 1 for v in q.values()), "duplicate query")
-                    board = store.board(self.db_path)
+                    board = self.backend.board(self.db_path)
                     if path == "/":
                         require(set(q) <= {"metric"}, "unknown query")
-                        body = web.dashboard(board, q.get("metric", ["core"])[0])
+                        body = web.dashboard(board, q.get("metric", [self.default_metric])[0])
                     elif path == "/machine":
                         require(set(q) == {"alias"}, "invalid query")
                         body = web.machine(board, checked_alias(q["alias"][0]))
