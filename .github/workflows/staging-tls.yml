@@ -21,6 +21,7 @@ jobs:
           --python .venv/bin/python -r deployment/requirements-staging.txt
       - run: uv pip check --python .venv/bin/python
       - run: .venv/bin/python scripts/staging_tls_check.py
+      - run: .venv/bin/python scripts/staging_adaptive_tls_check.py
   chromium:
     runs-on: ubuntu-latest
     timeout-minutes: 15
