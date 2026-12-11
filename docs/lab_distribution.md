@@ -74,3 +74,29 @@ This is a double-click script distribution, not a signed native executable,
 not a zero-download installer and not a completed distributable binary.
 The packaging tests use synthetic tool fixtures; actual vetted portable
 tools and target-host acceptance are separate gates.
+
+## Apple Silicon generic tool build
+
+For the initial native arm64 macOS pilot, the macOS portable participant
+tools workflow builds a minimal Git HTTPS client from a fixed upstream
+commit against the Apple SDK, verifies the fixed official uv archive's
+GitHub artifact attestation, and produces a generic tools ZIP and digest.
+The Git executable, HTTP(S) remote helpers, template directory, complete
+corresponding Git source archive, build recipe, and tool license notices
+are included. The workflow checks native architecture and rejects
+non-system dynamic libraries, relocates the tools to a path with spaces,
+and runs the pinned measurement checkout preflight using the packaged
+tools. The checkout/preflight uses the approved measurement commit;
+it does not time or register benchmarks.
+
+Download both files from the successful reviewed workflow run; verify the
+recorded digest independently and supply it to build_lab_distribution.py
+with --target macos-arm64. The generic CI artifact contains no lab
+configuration, real reference, certificate, credentials or measurement
+results. Generate the final configured distribution privately.
+
+The initial tool build targets macOS 13 or later, but actual compatibility
+is subject to the pinned Python/dependency wheels and physical acceptance.
+A successful CI build does not prove Gatekeeper acceptance, clean-machine
+startup or every older macOS version. Intel macOS requires a separate
+native tool build and acceptance; do not substitute arm64 executables.

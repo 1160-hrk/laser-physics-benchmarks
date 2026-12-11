@@ -122,8 +122,10 @@ class DistributionTests(unittest.TestCase):
 
     @unittest.skipIf(sys.platform=="win32","POSIX shell fixture")
     def test_mac_wrapper_executes_only_bundled_uv(self):
-        raw=zipped([file("uv/uv",b'#!/bin/sh\nprintf "%s\\n" "$@" > "$PWD/args.txt"\n',True),
-                    file("git/bin/git",b"#!/bin/sh\nexit 99\n",True),file("licenses/NOTICE")])
+        raw=zipped([file("uv/uv",b'#!/bin/sh\nprintf "%s\\n" "$@" > "$PWD/args.txt"\nprintf "%s\\n" "$GIT_EXEC_PATH" "$GIT_TEMPLATE_DIR" > "$PWD/git-paths.txt"\n',True),
+                    file("git/bin/git",b"#!/bin/sh\nexit 99\n",True),
+                    file("git/libexec/git-core/git-remote-https",executable=True),
+                    file("git/share/git-core/templates/description"),file("licenses/NOTICE")])
         self.package("macos-arm64",raw=raw)
         extracted=self.root/"folder with spaces"
         with ZipFile(self.out) as archive:
@@ -136,6 +138,9 @@ class DistributionTests(unittest.TestCase):
         args=(launch.parent/"launcher"/"args.txt").read_text().splitlines()
         self.assertEqual(args[:7],["run","--locked","--python","3.12","python","-u","scripts/lab_measure.py"])
         self.assertEqual(args[7:],["--config",str((launch.parent/"lab-config.json").resolve())])
+        paths=(launch.parent/"launcher"/"git-paths.txt").read_text().splitlines()
+        self.assertEqual(paths,[str((launch.parent/"tools/git/libexec/git-core").resolve()),
+                                str((launch.parent/"tools/git/share/git-core/templates").resolve())])
 
     @unittest.skipIf(sys.platform=="win32","POSIX shell fixture")
     def test_mac_missing_config_reports_path(self):

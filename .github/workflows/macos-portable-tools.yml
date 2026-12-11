@@ -1,0 +1,38 @@
+name: macOS portable participant tools
+on:
+  pull_request:
+    paths:
+      - scripts/build_macos_tools.sh
+      - scripts/build_lab_distribution.py
+      - .github/workflows/macos-portable-tools.yml
+permissions:
+  contents: read
+  attestations: read
+jobs:
+  arm64-tools:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build and verify generic tools
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash -n scripts/build_macos_tools.sh
+          bash scripts/build_macos_tools.sh "$RUNNER_TEMP/macos-arm64-tools.zip"
+          cd "$RUNNER_TEMP"
+          shasum -a 256 macos-arm64-tools.zip > macos-arm64-tools.zip.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-arm64-portable-tools
+          path: |
+            ${{ runner.temp }}/macos-arm64-tools.zip
+            ${{ runner.temp }}/macos-arm64-tools.zip.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
