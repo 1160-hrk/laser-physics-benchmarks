@@ -8,6 +8,8 @@ test "$#" -eq 1
 output="$1"
 test ! -e "$output"
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
+repo="$(git -C "$root" remote get-url origin)"
+case "$repo" in https://github.com/*.git|https://github.com/*/*) ;; *) echo "Use an HTTPS GitHub checkout"; exit 2;; esac
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 git_commit=03b41523c576f26ad34085378717a0c1b287470f
@@ -78,10 +80,8 @@ mv "$tools" "$relocated"
     git --version | grep -F "git version $git_version"
     uv --version | grep -F "uv $uv_version"
     measurement=9ff1cfe019c38050594b3aff990634110ba51448
-    git init -q "$work/measurement"
-    git -C "$work/measurement" fetch --depth=1 \
-        https://github.com/1160-hrk/laser-physics-benchmarks.git "$measurement"
-    git -C "$work/measurement" checkout --detach FETCH_HEAD
+    git clone --no-checkout -- "$repo" "$work/measurement"
+    git -C "$work/measurement" checkout --detach "$measurement"
     test "$(git -C "$work/measurement" rev-parse HEAD)" = "$measurement"
     test -z "$(git -C "$work/measurement" status --porcelain --untracked-files=all)"
     cd "$work/measurement"
