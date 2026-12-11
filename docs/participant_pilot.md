@@ -74,3 +74,21 @@ modified by calibration.
 
 MVP priority: no Extended eigensystem or additional custom tuning
 required. Keep the twelve metric scope fixed pending v3 calibration.
+
+## Offline calibration review
+
+On the reviewed audit checkout, run:
+
+    uv run --locked --python 3.12 python scripts/audit_participant_calibration.py PATH_TO_EVIDENCE_ZIP --commit FULL_MEASUREMENT_COMMIT --lock-sha256 APPROVED_LOCK_SHA256 --sha256 EVIDENCE_SHA256 --output audit.json
+
+Use the previously recorded evidence digest, approved measurement commit and
+lock digest rather than accepting provenance from the submitted summary.
+The audit does not extract files, run numerical workloads, or contact a server.
+It bounds archive sizes and paths, replays verified inner submission archives,
+checks their raw trial hashes against the outer copies, compares saved
+projections, and rebuilds repeatability statistics from eligible runs.
+Rejected/unavailable replay runs remain ineligible; incomplete or interrupted
+calibration is not promoted to complete. A successful audit demonstrates
+internal evidence consistency, not authenticated physical timings,
+machine identity, or release approval. Only calibration evidence revision 3
+is accepted; no legacy migration is provided.
