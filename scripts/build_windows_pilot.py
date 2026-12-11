@@ -63,7 +63,8 @@ def tool_setup():
             +"".join(commands))
 
 
-def wrapper(ranking=False, cfg=None):
+def wrapper(ranking=False, cfg=None, *, register_saved=False):
+    require(not (ranking and register_saved), "select one launcher action")
     # The launcher prints network guidance before initial tool setup.
     # The verified TLS/source checks precede measurement or result transfer,
     # not dependency downloads. No trust-store or firewall change.
@@ -76,6 +77,8 @@ def wrapper(ranking=False, cfg=None):
     script+=':setupfailed\necho Tool setup failed. Check network access or contact the administrator.\npause\nexit /b 2\n'
     if ranking:
         script=script.replace("scripts/lab_measure.py --config","scripts/lab_measure.py --ranking-only --config")
+    if register_saved:
+        script=script.replace("scripts/lab_measure.py --config","scripts/lab_measure.py --register-saved --config")
     return adaptive_script(cfg or {},script).replace("\n","\r\n").encode("ascii")
 
 
@@ -108,17 +111,24 @@ def build(config,commit,output,*,root=ROOT,source_archive=archive_source):
                     add_bytes(out,prefix+"lab-cert.pem",cert)
                     add_bytes(out,prefix+"Start LaserBench.cmd",wrapper(cfg=cfg))
                     add_bytes(out,prefix+"View Rankings.cmd",wrapper(True,cfg))
+                    participant=cfg.get("ranking_kind")=="participant-ranking"
+                    retry_note=""
+                    if participant:
+                        add_bytes(out,prefix+"Register Saved Results.cmd",wrapper(cfg=cfg,register_saved=True))
+                        retry_note=("Review local results, then type REGISTER only if you consent.\r\n"
+                                    "If registration fails or is declined, use Register Saved Results.cmd later.\r\n")
                     add_bytes(out,prefix+"READ ME.txt",(
                         "Extract the entire ZIP. Connect to the named lab network.\r\n"
                         "Double-click Start LaserBench.cmd and enter your machine name and START.\r\n"+
                         measurement_note(cfg)+"\r\n"+
+                        retry_note+
                         "View Rankings.cmd refreshes rankings without measurement.\r\n"
                         "No admin privileges or certificate installation required.\r\n"
                         "Do not bypass OS or endpoint security restrictions.\r\n").encode())
                     add_bytes(out,prefix+"distribution.json",json.dumps({
                         "schema_version":1,"target":"windows-x64","launcher_commit":commit,
                         "measurement_commit":cfg["measurement_commit"],
-                        "protocol":"adaptive-v2" if "reference_archive_sha256" in cfg else "legacy-v1",
+                        "protocol":"participant-v3" if participant else "adaptive-v2" if "reference_archive_sha256" in cfg else "legacy-v1",
                         "certificate_sha256":cfg["certificate_sha256"],
                         "tool_downloads":[{"name":n,"url":u,"sha256":h} for n,u,h,_ in TOOLS]
                     },indent=2).encode())

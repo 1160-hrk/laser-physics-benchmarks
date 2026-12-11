@@ -80,6 +80,38 @@ class WindowsPilotTests(unittest.TestCase):
                 self.assertEqual(packaged["certificate"],"lab-cert.pem")
                 self.assertEqual(archive.read("LaserBench/lab-cert.pem"),cert.read_bytes())
 
+    def test_participant_package_has_three_separate_actions(self):
+        with TemporaryDirectory() as d:
+            root=Path(d)
+            cert=root/"cert.pem"
+            cert.write_bytes(b"-----BEGIN CERTIFICATE-----\nfixture\n-----END CERTIFICATE-----\n")
+            cfg={"certificate":str(cert),"certificate_sha256":sha256(cert.read_bytes()).hexdigest(),
+                 "measurement_commit":"a"*40,"reference_archive_sha256":"c"*64,
+                 "ranking_kind":"participant-ranking"}
+            from build_lab_distribution import ADAPTIVE_SOURCE, PARTICIPANT_SOURCE
+            names=set(("scripts/lab_measure.py","pyproject.toml","uv.lock","LICENSE",
+                       "src/laserbench/ranking_snapshot.py")+ADAPTIVE_SOURCE+PARTICIPANT_SOURCE)
+            source=zipped([file(n) for n in sorted(names)])
+            out=root/"pilot.zip"
+            with patch.object(pilot,"load_config",return_value=(cfg,None)):
+                pilot.build(root/"config.json","b"*40,out,source_archive=lambda *args:source)
+            with ZipFile(out) as archive:
+                start=archive.read("LaserBench/Start LaserBench.cmd").decode()
+                view=archive.read("LaserBench/View Rankings.cmd").decode()
+                retry=archive.read("LaserBench/Register Saved Results.cmd").decode()
+                self.assertNotIn("--register-saved",start)
+                self.assertNotIn("--ranking-only",start)
+                self.assertIn("--ranking-only --config",view)
+                self.assertIn("--register-saved --config",retry)
+                self.assertNotIn("--ranking-only",retry)
+                self.assertIn("Get-FileHash",retry)
+                self.assertEqual(json.loads(archive.read("LaserBench/distribution.json"))["protocol"],
+                                 "participant-v3")
+                self.assertIn(b"REGISTER",archive.read("LaserBench/READ ME.txt"))
+                self.assertFalse(any(n.endswith(".exe") for n in archive.namelist()))
+        with self.assertRaises(ValueError):
+            pilot.wrapper(True,register_saved=True)
+
     @unittest.skipUnless(sys.platform=="win32","Windows PowerShell required")
     def test_existing_tools_no_download(self):
         with TemporaryDirectory(prefix="pilot fixture ") as d:
