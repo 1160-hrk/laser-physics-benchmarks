@@ -101,3 +101,29 @@ created, open that report and retain the raw evidence; no submission or
 registration is attempted. A successfully prepared archive gets its
 pending descriptor before the browser is opened, so declining registration
 or an unavailable browser does not require remeasurement.
+
+## Private reference preparation
+
+The reviewed seed package contains the exact selected original submission
+archives (reference.zip and windows-candidate.zip) and seed.json. Keep
+the package, reference digest and seed digest in private administrator
+storage. Do not attach them to public issues, CI or repository files.
+Use the measurement commit and lock pinned in the physical calibration
+review, and the independently recorded seed digest:
+
+    uv run --locked --python 3.12 python scripts/prepare_participant_seed.py PRIVATE_SEED_ZIP --sha256 TRUSTED_SEED_SHA256 --commit APPROVED_MEASUREMENT_COMMIT --lock-sha256 APPROVED_LOCK --output-dir NEW_PRIVATE_STATE_DIRECTORY
+
+The parent directory must already be private (restrict ACLs on Windows);
+the output directory must not exist. The script independently replays both
+original archives before creating any output. It initializes only the
+reference in a fresh participant.sqlite3, saves original submission bytes,
+and writes a read-only candidate comparison and reference-only board.
+It does not register the Windows result, start a service, or change
+network settings. If a later write fails, inspect the incomplete new
+directory and choose a different unused output path; never overwrite an
+existing store. The candidate is eligible for explicit registration after
+consent and actual service acceptance, not automatically imported.
+Use the same separate participant database for the pilot only after
+reviewing the generated evidence; a staging service uses a disposable
+copy or a separately initialized directory. The legacy ranking service
+and database are not inputs to this process.
