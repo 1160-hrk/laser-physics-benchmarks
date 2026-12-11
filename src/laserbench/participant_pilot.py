@@ -22,6 +22,8 @@ CORE=(("QD01","standard"),("QD02","quick"),("QD03","quick"),
 NATIVE=(("NM01","quick"),("NM01","standard"),("NM02","standard"),("NM04","standard"))
 CORE_SLOT=25
 NATIVE_SLOT=60
+NATIVE_MAX_CARRY=60
+FINAL_RESERVE=15
 PROCESS_SLOT=140
 MEMORY_SLOT=55
 STARTUP_TIMEOUT=15
@@ -61,6 +63,9 @@ def plan():
             "confirmation_launches":REPEATS,"near_screen_rate":NEAR_SCREEN_RATE,
             "practical_rate":PRACTICAL_RATE,
             "native_capacity_policy":"validated-uniform-openblas-clamp-v1",
+            "native_budget_policy":{"carryover":"unused-prior-nominal-wall-v1",
+                                    "max_extra_s":NATIVE_MAX_CARRY,
+                                    "screen_fraction":.45,"final_reserve_s":FINAL_RESERVE},
             "process_screen_active_s":SCREEN_ACTIVE,"process_confirm_active_s":CONFIRM_ACTIVE}
 
 
@@ -215,6 +220,17 @@ def render(report):
             "for dimensions, errors, confirmation samples and scope.</p></html>")
 
 
+def stage_deadline(start,began,nominal_elapsed,slot,*,native=False):
+    """Spend only unused earlier nominal time, bounded by the global budget.
+
+    Do not accumulate unused grants: each stage is charged its nominal slot
+    in the ledger and actual elapsed wall time (including overhead) is read
+    from the monotonic clock. Non-native stage limits are unchanged.
+    """
+    credit=min(NATIVE_MAX_CARRY,max(0.,nominal_elapsed-(began-start))) if native else 0.
+    return min(start+BUDGET-FINAL_RESERVE,began+slot+credit)
+
+
 def run_pilot(output_dir,*,serial=run_case,parallel=run_parallel,bandwidth=isolated_bandwidth,
               environment=metadata,scope=describe_cpu_scope,available=cpu_limit,
               admit=admission,clock=perf_counter):
@@ -234,13 +250,17 @@ def run_pilot(output_dir,*,serial=run_case,parallel=run_parallel,bandwidth=isola
     def checkpoint():
         report["wall_s"]=clock()-start
         save_json(report,root/"participant-pilot.json")
+    nominal_elapsed=STARTUP_TIMEOUT
     def stage(name,slot,unit,resource,action):
+        nonlocal nominal_elapsed
         print("Participant calibration: "+name,flush=True)
         began=clock()
-        until=min(start+BUDGET-15,began+slot)
+        until=stage_deadline(start,began,nominal_elapsed,slot,native=name.startswith("native/"))
+        nominal_elapsed+=slot
         folder=root/name.replace("/","-")
         folder.mkdir()
-        row={"state":"unavailable","unit":unit,"resource":resource}
+        row={"state":"unavailable","unit":unit,"resource":resource,
+             "allocated_wall_s":max(0.,until-began)}
         if until-clock()>=1:
             try:
                 row.update(action(folder,until))
