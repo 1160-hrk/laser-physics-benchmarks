@@ -129,8 +129,8 @@ class DistributionTests(unittest.TestCase):
 export PATH="$tools_root/git/bin:$tools_root/uv:/usr/bin:/bin:/usr/sbin:/sbin"
 printf '%s\\n' "$adapter_tmp" > "$tools_root/adapter-path.txt"
 """
-        raw=zipped([file("uv/uv",b'#!/bin/sh\\nprintf "%s\\\\n" "$@" > "$PWD/args.txt"\\nprintf "%s\\\\n" "$LASERBENCH_GIT_PYTHON" > "$PWD/git-paths.txt"\\n',True),
-                    file("git/bin/git",b"#!/bin/sh\\nexit 99\\n",True),
+        raw=zipped([file("uv/uv",b'#!/bin/sh\nprintf "%s\\n" "$@" > "$PWD/args.txt"\nprintf "%s\\n" "$LASERBENCH_GIT_PYTHON" > "$PWD/git-paths.txt"\n',True),
+                    file("git/bin/git",b"#!/bin/sh\nexit 99\n",True),
                     file("git/prepare.sh",setup),file("licenses/NOTICE")]+
                    [file(n) for n in dist.MACOS_ADAPTER_FILES if n!="git/prepare.sh"])
         self.package("macos-arm64",raw=raw)
