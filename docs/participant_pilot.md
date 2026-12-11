@@ -56,8 +56,17 @@ wall time includes it. No upload, reference selection or rank initialization.
 
 Review every metric's max/min ratio and recommended-setting stability across
 repetitions, together with wall time, full coverage, raw trials, environment
-and CPU scope. A complete calibration means full coverage within budget and
-successful replay, not a frozen scoring reference or a repeatability pass.
+and CPU scope. Calibration evidence revision 3 includes a provisional repeatability review:
+flag any metric whose maximum/minimum ratio exceeds 1.05, or has fewer than
+two valid repetitions or incomplete coverage. For parallel metrics, intersect
+the sets of independently confirmed near-best settings from every run. A
+changed fastest or recommended setting is not itself a failure if a common
+confirmed near-best setting exists; an empty intersection requires review.
+A common setting is evidence for robustness over the observed repetitions only,
+not a statistical confidence bound or an automatic new recommendation. The 5%
+ratio is a provisional diagnostic threshold, not a frozen scoring criterion.
+A complete calibration means full coverage within budget and successful replay,
+not a frozen scoring reference or a repeatability pass.
 Select a reference only after reviewing physical measurements. The participant
 release uses fresh v3 results only; no legacy ranking migration or backward
 compatibility is required. Existing legacy data and running services are not
