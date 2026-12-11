@@ -26,6 +26,7 @@ from laserbench.adaptive_store import project as adaptive_project
 from laserbench.workload_guidance import build_guidance, render_guidance
 from laserbench.participant_client import ParticipantClient, check_board as check_participant_board
 from laserbench.participant_ranking_store import project as participant_project
+from laserbench.participant_report import render_report
 
 SHA=re.compile(r"[0-9a-f]{64}")
 COMMIT=re.compile(r"[0-9a-f]{40}")
@@ -276,9 +277,9 @@ def open_local(path,open_browser):
         print("Open the local HTML file manually.")
 
 
-def participant_register(cfg,client,root,archive,alias,*,ask,open_browser):
+def participant_register(cfg,client,root,archive,alias,*,ask,open_browser,checked=None):
     # The local archive is independently replayed before any transfer.
-    raw,local=participant_local(cfg,archive)
+    raw,local=participant_local(cfg,archive) if checked is None else checked
     print(f"Valid metrics: {local['valid']}/{local['expected']}")
     print("Registration sends the result ZIP (hardware/software metadata and timings)")
     print("to the configured lab server. No upload until you explicitly agree.")
@@ -335,7 +336,15 @@ def participant_workflow(cfg,client,root,*,alias=None,ask=input,prepare=prepare_
     # Never transmit the descriptor or launcher timings to the server.
     record={"alias":alias,"series_sha256":cfg["series_sha256"]}
     (archive.parent/"pending.json").write_text(json.dumps(record),encoding="utf-8")
-    open_local(archive.parent/"results.html",open_browser)
+    checked=None
+    try:
+        checked=participant_local(cfg,archive)
+        display=archive.parent/"participant-report.html"
+        display.write_text(render_report(checked[1],alias),encoding="utf-8")
+    except Exception as exc:
+        print("Validated report unavailable: "+str(exc),file=sys.stderr)
+        display=archive.parent/"results.html"
+    open_local(display,open_browser)
     local_wall=perf_counter()-began
     timing={"kind":"participant-launch-timing","revision":1,
             "checkout_setup_wall_s":setup_wall,"measurement_to_report_open_attempt_wall_s":local_wall,
@@ -346,7 +355,7 @@ def participant_workflow(cfg,client,root,*,alias=None,ask=input,prepare=prepare_
         print("Could not save local launcher timing.",file=sys.stderr)
     print(f"Measurement through local report open attempt: {local_wall:.1f} s (setup excluded).",flush=True)
     try:
-        return participant_register(cfg,client,root,archive,alias,ask=ask,open_browser=open_browser)
+        return participant_register(cfg,client,root,archive,alias,ask=ask,open_browser=open_browser,checked=checked)
     except (OSError,ValueError,RuntimeError,KeyError,TypeError) as exc:
         print("Registration unavailable: "+str(exc),file=sys.stderr)
         print("Local results retained. Use Register Saved Results to retry without remeasurement.",file=sys.stderr)
@@ -386,8 +395,15 @@ def retry_participant(cfg,client,root,*,ask=input,open_browser=webbrowser.open):
     require(answer.isascii() and answer.isdecimal() and len(answer)<=8
             and 1<=int(answer)<=len(candidates),"invalid selection")
     archive,alias=candidates[int(answer)-1]
-    open_local(archive.parent/"results.html",open_browser)
-    return participant_register(cfg,client,root,archive,alias,ask=ask,open_browser=open_browser)
+    checked=participant_local(cfg,archive)
+    display=archive.parent/"participant-report.html"
+    try:
+        display.write_text(render_report(checked[1],alias),encoding="utf-8")
+    except Exception as exc:
+        print("Validated report unavailable: "+str(exc),file=sys.stderr)
+        display=archive.parent/"results.html"
+    open_local(display,open_browser)
+    return participant_register(cfg,client,root,archive,alias,ask=ask,open_browser=open_browser,checked=checked)
 
 
 def main(argv=None):
