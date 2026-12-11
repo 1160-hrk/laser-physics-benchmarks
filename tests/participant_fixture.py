@@ -14,7 +14,7 @@ from laserbench.process_evidence import COLUMNS,PROCESS_PROTOCOL
 COMMIT = "a"*40
 
 
-def make_archive(root, *, partial=False, factor=1.0, cpus=2, native_limit=None):
+def make_archive(root, *, partial=False, factor=1.0, cpus=2, native_limit=None, simulate_wall=False):
     root = Path(root)
     assert factor in (1.,2.) and cpus in (2,36)
     assert native_limit is None or 1<=native_limit<cpus
@@ -30,6 +30,7 @@ def make_archive(root, *, partial=False, factor=1.0, cpus=2, native_limit=None):
         return {"workers": cpus, "cpu_limit": cpus, "available_bytes": 2**36,
                 "memory_budget_bytes": 2**35,
                 "estimated_bytes_per_worker": case.estimated_bytes + WORKER_HEADROOM}
+    now=[0.]
     def serial(case, *, repeats, threads, timeout, warmup):
         effective=min(threads,native_limit) if native_limit and case.id in ("NM01","NM02") else threads
         elapsed = factor / effective
@@ -44,6 +45,12 @@ def make_archive(root, *, partial=False, factor=1.0, cpus=2, native_limit=None):
                                        "num_threads":effective} for _ in range(2)]
             row["native_observation"]={"requested_threads":threads,
                 "pool_observation":"reported_match" if threads==effective else "reported_mismatch"}
+        if simulate_wall:
+            # Synthetic worker wall time includes startup, warm-up and checks.
+            cost=4.5 if case.id=="NM02" else .1
+            now[0]+=min(cost,timeout)
+            if cost>timeout:
+                row.update(status="timeout",reason="worker_wall_timeout")
         if partial and case.id == "NM02" and case.profile == "standard":
             row.update(status="skipped", reason="synthetic_memory_skip")
         return row
@@ -99,9 +106,10 @@ def make_archive(root, *, partial=False, factor=1.0, cpus=2, native_limit=None):
         if partial:
             row.update(status="skipped", validation_passed=False, reason="synthetic_memory_skip")
         return row
+    clock_args={"clock":lambda:now[0]} if simulate_wall else {}
     report=run_pilot(root,serial=serial,parallel=parallel,bandwidth=bandwidth,
                      environment=environment,available=available,
-                     scope=lambda:{"search_cpu_limit":cpus},admit=admit)
+                     scope=lambda:{"search_cpu_limit":cpus},admit=admit,**clock_args)
     archive=root/"participant.zip"
     pack(root,archive)
     projection=inspect(archive.read_bytes(),approved_commit=COMMIT,approved_lock=report["lock_sha256"])
