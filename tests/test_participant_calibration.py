@@ -111,3 +111,37 @@ class ParticipantCalibrationTests(unittest.TestCase):
             self.assertTrue(all(r["valid_runs"]==0 for r in report["metrics"].values()))
             with ZipFile(out/"calibration-evidence.zip") as z:
                 self.assertIn("run-01/participant-pilot.json",z.namelist())
+
+    def test_repeatability_review_uses_common_confirmed_choices(self):
+        def report(value, near, chosen):
+            rows={}
+            for key in cal.KEYS:
+                row={"state":"complete","value":value,"wall_s":.1}
+                if not key.startswith("core/"):
+                    row["choice"]={"fastest":{"value":value,"parallelism":chosen},
+                                   "recommended":{"parallelism":chosen},
+                                   "near_best_settings":near}
+                rows[key]=row
+            return {"state":"complete","environment_unchanged":True,"metrics":rows}
+        key="process/QD02-quick"
+        a=report(1.,[2,4],2)
+        b=report(1.03,[4,8],4)
+        review=cal.review_repeatability(cal.summarize([a,b]),2)
+        self.assertFalse(review["review_required"])
+        self.assertFalse(review["release_approved"])
+        self.assertEqual(review["metrics"][key]["common_confirmed_near_best_settings"],[4])
+        self.assertFalse(review["metrics"][key]["recommended_setting_identical"])
+        c=report(1.06,[8],8)
+        review=cal.review_repeatability(cal.summarize([a,c]),2)
+        self.assertTrue(review["review_required"])
+        self.assertEqual(review["metrics"][key]["performance"],"review")
+        self.assertEqual(review["metrics"][key]["parallel_settings"],"review")
+        self.assertEqual(review["metrics"][key]["common_confirmed_near_best_settings"],[])
+        review=cal.review_repeatability(cal.summarize([a]),1)
+        self.assertTrue(review["review_required"])
+        self.assertEqual(review["metrics"][key]["performance"],"insufficient")
+        self.assertIsNone(review["metrics"][key]["common_confirmed_near_best_settings"])
+        b["metrics"][key]["state"]="partial"
+        review=cal.review_repeatability(cal.summarize([a,b]),2)
+        self.assertEqual(review["metrics"][key]["parallel_settings"],"insufficient")
+        self.assertTrue(review["review_required"])
