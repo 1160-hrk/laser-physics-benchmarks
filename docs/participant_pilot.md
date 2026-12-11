@@ -45,9 +45,23 @@ in short core calculations and native choices. These observations
 motivate v3 but do not demonstrate its runtime or reproducibility.
 No machine identifiers or individual measurement archives are committed.
 Physical validation of v3 on both machines and a many-core machine
-where feasible is still necessary. The calibration ZIP retains JSON/HTML
-and excludes SQLite. The separate submission candidate archive is
-validated by participant_validation; no upload or rank initialization.
+where feasible is still necessary. The calibration ZIP retains JSON/HTML and each exact participant-submission ZIP,
+with its independently replayed projection and SHA-256 on successful verification.
+SQLite is excluded. Calibration revision 2 uses the same independent inspector as
+the participant ranking. A run must agree on metric eligibility, values, fastest
+and recommended settings, and confirmed near-best choices; failed replay retains
+raw evidence but excludes the run from repeatability summaries and complete status.
+The measurement wall time excludes post-run archival/replay; overall calibration
+wall time includes it. No upload, reference selection or rank initialization.
+
+Review every metric's max/min ratio and recommended-setting stability across
+repetitions, together with wall time, full coverage, raw trials, environment
+and CPU scope. A complete calibration means full coverage within budget and
+successful replay, not a frozen scoring reference or a repeatability pass.
+Select a reference only after reviewing physical measurements. The participant
+release uses fresh v3 results only; no legacy ranking migration or backward
+compatibility is required. Existing legacy data and running services are not
+modified by calibration.
 
 MVP priority: no Extended eigensystem or additional custom tuning
 required. Keep the twelve metric scope fixed pending v3 calibration.
