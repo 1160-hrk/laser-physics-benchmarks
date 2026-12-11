@@ -83,3 +83,21 @@ existing Ranking TLS staging workflow. The local pipeline test also
 mutates process evidence to reject an invalid reported numerical error.
 Successful synthetic staging is not proof of runtime, physical accuracy,
 clean-machine setup or lab network availability.
+
+## Local delivery timing
+
+The participant launcher reports pinned checkout/environment setup separately
+from elapsed measurement-to-local-report-open attempt. The latter includes
+the measurement subprocess, archive preparation, pending descriptor and
+browser-open call, but not initial distribution bootstrap before the Python
+launcher, registration, or network transfer. A browser-open attempt does
+not prove the browser rendered the page. The local launcher-timing.json
+records both elapsed times and the provisional 600-second target check.
+No timing sidecar is uploaded. The actual distribution/bootstrap and
+clean-machine wall time must still be measured in acceptance testing.
+
+If execution or archive preparation fails after a local HTML report was
+created, open that report and retain the raw evidence; no submission or
+registration is attempted. A successfully prepared archive gets its
+pending descriptor before the browser is opened, so declining registration
+or an unavailable browser does not require remeasurement.

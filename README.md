@@ -2,23 +2,33 @@
 
 Reproducible scientific computing benchmarks for laser physics, nonlinear optics, molecular spectroscopy, and quantum chemistry.
 
-## Status
+## Status and current release target
 
-Development preview: CPU benchmarks, real-machine calibration and local ranking tools. The runner, numerical kernels, quantum dynamics, optical propagation and parametric-optics smoke tests passed three-OS CI. Laser-dynamics smoke tests also passed three-OS CI. The two optional chemistry cases also passed their three-OS CI matrix. PS01 and EN01 also passed six-job CI. Provisional comparison and reporting passed all six CI jobs; no official hardware scores yet. See [quantum dynamics](docs/quantum_dynamics.md), [optical propagation](docs/optical_propagation.md), [parametric optics](docs/parametric_optics.md) and [laser dynamics](docs/laser_dynamics.md). See [quantum chemistry](docs/quantum_chemistry.md), [runner instructions](docs/runner.md) and [kernel definitions](docs/numerical_kernels.md).
+Development preview. The first lab release targets the twelve-metric participant v3 benchmark, with an approximately ten-minute measurement and local report after environment setup. It covers scientific computation, native parallel kernels, independent-job process throughput, and memory bandwidth. Measured recommendations are workload-specific. Numerical validation precedes scoring.
 
-## Run the benchmark
+The short participant pipeline, new ranking series, private distribution builder and offline evidence review are implemented as development candidates. Physical v3 calibration, reviewed reference selection, clean-machine distribution checks and actual lab-network acceptance remain required. No official hardware scores or public participant ZIP release yet.
 
-From a clean Git checkout of the same reviewed commit, with Git and uv installed:
+See the [lab participant MVP](docs/lab_participant_mvp.md), [measurement contract](docs/participant_pilot.md) and [ranking and distribution](docs/participant_ranking.md).
+
+## Intended participant workflow
+
+Download the administrator-provided platform ZIP, extract the entire archive, and double-click Start LaserBench. Initial environment provisioning is automated and timed separately. The measurement and local report are available without a ranking-server connection once dependencies are provisioned. Review the report, then optionally submit to the configured lab ranking service. View Rankings and Register Saved Results do not require remeasurement.
+
+The private platform ZIPs are not yet accepted for release. Do not bypass operating-system security warnings or use an unreviewed measurement commit.
+
+## Developer and calibration commands
+
+From a clean, reviewed Git checkout with Git and uv installed:
+
+    uv run --locked --python 3.12 laserbench participant-pilot --output-dir ../participant-pilot
+
+For repeated physical calibration, use the pinned command in [participant_pilot.md](docs/participant_pilot.md). Retain the evidence ZIP and its digest privately. The offline audit uses the saved evidence without rerunning computation.
+
+The earlier comprehensive CPU suite is an optional developer tool, not the default participant workflow:
 
     uv run --locked --python 3.12 python scripts/first_run.py
 
-The same command works in macOS/Linux terminals and Windows PowerShell. It prepares the locked Python environment, checks the checkout, runs Standard and writes an offline results index. Use `--setup-only` to check installation without measuring; use `--open` to open the local index after the run. See [first-run instructions](docs/first_run.md) and the [participant quick start](docs/local_preview.md). The original `uv run --locked laserbench benchmark` remains available.
-
-Standard is the default. Quick and Extended are selected with `--profile quick` or `--profile extended`; optional PySCF cases with `--chemistry` after installing the chemistry extra. Long endurance is a separate opt-in command:
-
-    uv run --locked laserbench endurance --benchmark QD02 --profile standard --engine warm --workers 8 --hours 8 --timeout 1800 --output results/endurance-8h.json
-
-See [user benchmark instructions](docs/benchmark_suite.md) for modes, local HTML and ZIP results, worker selection, and shorter endurance checks. Standard additionally measures native threading for three representative kernels and produces a workload-specific operating guide (guidance.html). No automatic uploads or official scores.
+See [first-run instructions](docs/first_run.md) and [benchmark suite instructions](docs/benchmark_suite.md) for Quick, Standard, Extended, optional chemistry and endurance. Historical scores and measurement archives are not eligible for the fresh participant series.
 
 ## Goals
 
