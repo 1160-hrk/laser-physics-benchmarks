@@ -147,7 +147,8 @@ printf '%s\\n' "$adapter_tmp" > "$tools_root/adapter-path.txt"
         self.assertEqual(args[7:],["--config",str((launch.parent/"lab-config.json").resolve())])
         paths=(launch.parent/"launcher"/"git-paths.txt").read_text().splitlines()
         temp=Path((launch.parent/"tools/adapter-path.txt").read_text().strip())
-        self.assertEqual(paths,[str(temp/"env/bin/python")])
+        self.assertEqual(len(paths),1)
+        self.assertEqual(Path(paths[0]),temp/"env/bin/python")
         self.assertFalse(temp.exists())
 
     def test_mac_rejects_incomplete_or_native_git_tools(self):
