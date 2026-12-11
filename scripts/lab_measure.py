@@ -3,6 +3,7 @@ import argparse
 from datetime import datetime, timezone
 from hashlib import sha256
 from tempfile import mkdtemp
+from time import perf_counter
 from ipaddress import ip_address, ip_network
 import json
 from pathlib import Path
@@ -269,8 +270,8 @@ def participant_local(cfg,archive):
 def open_local(path,open_browser):
     print("Local results: "+str(path),flush=True)
     try:
-        if path.is_file():
-            open_browser(path.resolve().as_uri())
+        if path.is_file() and not open_browser(path.resolve().as_uri()):
+            print("Open the local HTML file manually.")
     except (OSError,webbrowser.Error):
         print("Open the local HTML file manually.")
 
@@ -313,15 +314,37 @@ def participant_workflow(cfg,client,root,*,alias=None,ask=input,prepare=prepare_
     print("Results are local first. Registration is optional after reviewing them.")
     if ask("Type START to measure, or Enter to cancel: ")!="START":
         return 0
+    print("Preparing the pinned environment (setup is separate from measurement).",flush=True)
+    setup_start=perf_counter()
     checkout=prepare(cfg,root)
+    setup_wall=perf_counter()-setup_start
+    print(f"Environment ready: {setup_wall:.1f} s setup.",flush=True)
     runs=Path(root).resolve()/"participant-runs"
     runs.mkdir(parents=True,exist_ok=True)
     directory=runs/("lab-"+datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S-%fZ"))
-    archive=execute(cfg,checkout,directory)
-    open_local(archive.parent/"results.html",open_browser)
-    # Retain a small local retry descriptor, never transmitted to the server.
+    print("Measuring and preparing the local archive.",flush=True)
+    began=perf_counter()
+    try:
+        archive=execute(cfg,checkout,directory)
+    except (OSError,ValueError,RuntimeError,subprocess.SubprocessError):
+        print("Measurement or archive preparation failed. Any local evidence is retained.",file=sys.stderr)
+        if (directory/"results.html").is_file():
+            open_local(directory/"results.html",open_browser)
+        return 2
+    # Retain a small local retry descriptor before opening the browser.
+    # Never transmit the descriptor or launcher timings to the server.
     record={"alias":alias,"series_sha256":cfg["series_sha256"]}
     (archive.parent/"pending.json").write_text(json.dumps(record),encoding="utf-8")
+    open_local(archive.parent/"results.html",open_browser)
+    local_wall=perf_counter()-began
+    timing={"kind":"participant-launch-timing","revision":1,
+            "checkout_setup_wall_s":setup_wall,"measurement_to_report_open_attempt_wall_s":local_wall,
+            "includes_archive_preparation":True,"within_600s_target":local_wall<=600}
+    try:
+        (archive.parent/"launcher-timing.json").write_text(json.dumps(timing),encoding="utf-8")
+    except OSError:
+        print("Could not save local launcher timing.",file=sys.stderr)
+    print(f"Measurement through local report open attempt: {local_wall:.1f} s (setup excluded).",flush=True)
     try:
         return participant_register(cfg,client,root,archive,alias,ask=ask,open_browser=open_browser)
     except (OSError,ValueError,RuntimeError,KeyError,TypeError) as exc:
