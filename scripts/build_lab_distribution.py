@@ -77,7 +77,7 @@ root=$(CDPATH= cd "$(dirname "$0")" && pwd -P)
 echo "Connect to the laboratory network before starting."
 echo "Allow about 10 minutes for measurement, plus first-time setup."
 echo "Package root: $root"
-for file in lab-config.json lab-cert.pem launcher/pyproject.toml launcher/uv.lock launcher/scripts/lab_measure.py; do
+for file in lab-config.json lab-cert.pem launcher/pyproject.toml launcher/uv.lock launcher/scripts/lab_measure.py tools/git/bin/git_adapter.py tools/git/prepare.sh tools/git/requirements.txt tools/git/wheels/dulwich-1.2.22-py3-none-any.whl tools/git/wheels/urllib3-2.8.0-py3-none-any.whl; do
     if [ ! -f "$root/$file" ]; then
         echo "Missing or inaccessible: $root/$file"
         echo "Extract the entire ZIP in Finder and open the extracted folder."
@@ -92,15 +92,16 @@ for file in tools/uv/uv tools/git/bin/git; do
     fi
 done
 echo "Package preflight passed."
-export PATH="$root/tools/git/bin:$root/tools/uv:$PATH"
-# Use the packaged Git helpers, not a developer tools installation.
-if [ -d "$root/tools/git/libexec/git-core" ]; then
-    export GIT_EXEC_PATH="$root/tools/git/libexec/git-core"
+tools_root="$root/tools"
+umask 077
+adapter_tmp=$(mktemp -d "${TMPDIR:-/tmp}/laserbench-git.XXXXXX")
+trap 'rm -rf -- "$adapter_tmp"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+if ! . "$tools_root/git/prepare.sh"; then
+    echo "Git adapter setup failed. Contact the administrator."
+    exit 2
 fi
-if [ -d "$root/tools/git/share/git-core/templates" ]; then
-    export GIT_TEMPLATE_DIR="$root/tools/git/share/git-core/templates"
-fi
-unset VIRTUAL_ENV UV_PROJECT_ENVIRONMENT UV_PYTHON PYTHONPATH PYTHONHOME
 cd "$root/launcher"
 if "$root/tools/uv/uv" run --locked --python 3.12 python -u scripts/lab_measure.py --config "$root/lab-config.json"; then
     exit 0
@@ -111,10 +112,13 @@ else
 fi
 """
 
+MACOS_ADAPTER_FILES=("git/bin/git_adapter.py","git/prepare.sh","git/requirements.txt",
+                     "git/wheels/dulwich-1.2.22-py3-none-any.whl",
+                     "git/wheels/urllib3-2.8.0-py3-none-any.whl")
+
 TARGETS={
     "windows-x64":("Start LaserBench.cmd",WINDOWS,("uv/uv.exe","git/cmd/git.exe")),
     "macos-arm64":("Start LaserBench.command",MACOS,("uv/uv","git/bin/git")),
-    "macos-x64":("Start LaserBench.command",MACOS,("uv/uv","git/bin/git")),
 }
 
 
@@ -234,6 +238,12 @@ def build(config,tools_zip,tools_sha256,target,commit,output,*,root=ROOT,source_
                         "missing platform executable: "+path)
                 if target.startswith("macos"):
                     require(tool_files[path.casefold()][1]&0o111,"macOS tools must preserve executable modes")
+            if target.startswith("macos"):
+                require(all(p in tool_files for p in MACOS_ADAPTER_FILES),"pure Python Git adapter incomplete")
+                require(tools.read(tool_files["git/bin/git"][0]).startswith(b"#!/bin/sh\n"),
+                        "macOS Git must be a shell adapter, not a native binary")
+                require(not any(p.startswith("git/libexec/") for p in tool_files),
+                        "native Git helpers are not supported")
             require(any(k.startswith("licenses/") for k in tool_files),"include third-party license notices")
             require(all(p in source_files for p in ("scripts/lab_measure.py","pyproject.toml","uv.lock","license")),
                     "launcher source incomplete")

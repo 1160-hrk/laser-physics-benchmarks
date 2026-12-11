@@ -26,3 +26,19 @@ environment, including license notices, pure-wheel verification, isolation from
 measurement environments, downloaded ZIP/Gatekeeper acceptance, full launcher
 and report tests. The existing Mac and Windows archives and v4 service are not
 modified. No live cutover is authorized by this test.
+
+## Package integration candidate
+
+The Apple Silicon tools ZIP now carries the original attestation-verified uv
+release binary, the shell adapter and its two pure Python wheels, with their
+license files. There is no compiled Git or HTTPS helper. Each launcher creates
+a private temporary adapter environment using uv-managed Python 3.12, installs
+only the included hash-pinned wheels offline, checks dependencies, and prepends
+the adapter to PATH. It removes this temporary environment at exit. The
+measurement environment and its existing lock are separate and unchanged.
+The generic build extracts the produced ZIP at a path with spaces and uses
+this same bootstrap to clone the approved measurement and run preflight.
+The package builder rejects missing adapter components and native Git helpers.
+The Windows path remains unchanged. Intel Mac is not a supported target.
+The CI runner does not reproduce Gatekeeper treatment of browser downloads;
+actual downloaded ZIP and full launcher acceptance on a Mac remain mandatory.

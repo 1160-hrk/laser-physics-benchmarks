@@ -4,6 +4,7 @@ on:
     paths:
       - scripts/build_macos_tools.sh
       - scripts/build_lab_distribution.py
+      - scripts/portable_git/**
       - .github/workflows/macos-portable-tools.yml
 permissions:
   contents: read

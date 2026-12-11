@@ -56,7 +56,10 @@ class DistributionTests(unittest.TestCase):
 
     def tools_bytes(self,target,extra=()):
         required=dist.TARGETS[target][2]
-        return zipped([file(n,executable=True) for n in required]+[file("licenses/NOTICE")]+list(extra))
+        entries=[file(n,b"#!/bin/sh\n" if n=="git/bin/git" else b"fixture",executable=True) for n in required]
+        if target.startswith("macos"):
+            entries.extend(file(n) for n in dist.MACOS_ADAPTER_FILES)
+        return zipped(entries+[file("licenses/NOTICE")]+list(extra))
 
     def package(self,target="windows-x64",raw=None,digest=None,source=None):
         raw=self.tools_bytes(target) if raw is None else raw
@@ -122,10 +125,14 @@ class DistributionTests(unittest.TestCase):
 
     @unittest.skipIf(sys.platform=="win32","POSIX shell fixture")
     def test_mac_wrapper_executes_only_bundled_uv(self):
-        raw=zipped([file("uv/uv",b'#!/bin/sh\nprintf "%s\\n" "$@" > "$PWD/args.txt"\nprintf "%s\\n" "$GIT_EXEC_PATH" "$GIT_TEMPLATE_DIR" > "$PWD/git-paths.txt"\n',True),
+        setup=b"""export LASERBENCH_GIT_PYTHON="$adapter_tmp/env/bin/python"
+export PATH="$tools_root/git/bin:$tools_root/uv:/usr/bin:/bin:/usr/sbin:/sbin"
+printf '%s\\n' "$adapter_tmp" > "$tools_root/adapter-path.txt"
+"""
+        raw=zipped([file("uv/uv",b'#!/bin/sh\nprintf "%s\\n" "$@" > "$PWD/args.txt"\nprintf "%s\\n" "$LASERBENCH_GIT_PYTHON" > "$PWD/git-paths.txt"\n',True),
                     file("git/bin/git",b"#!/bin/sh\nexit 99\n",True),
-                    file("git/libexec/git-core/git-remote-https",executable=True),
-                    file("git/share/git-core/templates/description"),file("licenses/NOTICE")])
+                    file("git/prepare.sh",setup),file("licenses/NOTICE")]+
+                   [file(n) for n in dist.MACOS_ADAPTER_FILES if n!="git/prepare.sh"])
         self.package("macos-arm64",raw=raw)
         extracted=self.root/"folder with spaces"
         with ZipFile(self.out) as archive:
@@ -139,8 +146,18 @@ class DistributionTests(unittest.TestCase):
         self.assertEqual(args[:7],["run","--locked","--python","3.12","python","-u","scripts/lab_measure.py"])
         self.assertEqual(args[7:],["--config",str((launch.parent/"lab-config.json").resolve())])
         paths=(launch.parent/"launcher"/"git-paths.txt").read_text().splitlines()
-        self.assertEqual(paths,[str((launch.parent/"tools/git/libexec/git-core").resolve()),
-                                str((launch.parent/"tools/git/share/git-core/templates").resolve())])
+        temp=Path((launch.parent/"tools/adapter-path.txt").read_text().strip())
+        self.assertEqual(len(paths),1)
+        self.assertEqual(Path(paths[0]),temp/"env/bin/python")
+        self.assertFalse(temp.exists())
+
+    def test_mac_rejects_incomplete_or_native_git_tools(self):
+        for raw in (zipped([file("uv/uv",executable=True),file("git/bin/git",executable=True),
+                            file("licenses/NOTICE")]),
+                    self.tools_bytes("macos-arm64",[file("git/libexec/git-core/git-remote-https")])):
+            with self.assertRaises(ValueError):
+                self.package("macos-arm64",raw=raw)
+            self.assertFalse(self.out.exists())
 
     @unittest.skipIf(sys.platform=="win32","POSIX shell fixture")
     def test_mac_missing_config_reports_path(self):
