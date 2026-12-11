@@ -93,6 +93,13 @@ for file in tools/uv/uv tools/git/bin/git; do
 done
 echo "Package preflight passed."
 export PATH="$root/tools/git/bin:$root/tools/uv:$PATH"
+# Use the packaged Git helpers, not a developer tools installation.
+if [ -d "$root/tools/git/libexec/git-core" ]; then
+    export GIT_EXEC_PATH="$root/tools/git/libexec/git-core"
+fi
+if [ -d "$root/tools/git/share/git-core/templates" ]; then
+    export GIT_TEMPLATE_DIR="$root/tools/git/share/git-core/templates"
+fi
 unset VIRTUAL_ENV UV_PROJECT_ENVIRONMENT UV_PYTHON PYTHONPATH PYTHONHOME
 cd "$root/launcher"
 if "$root/tools/uv/uv" run --locked --python 3.12 python -u scripts/lab_measure.py --config "$root/lab-config.json"; then
