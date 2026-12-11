@@ -3,10 +3,12 @@ from importlib.util import spec_from_file_location,module_from_spec
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import sys
+import json
 import unittest
 from zipfile import ZipFile
 from laserbench.runner import save_json
 from laserbench.participant_pilot import PROTOCOL
+from participant_fixture import make_archive, COMMIT
 
 scripts=Path(__file__).resolve().parents[1]/"scripts"
 sys.path.insert(0,str(scripts))
@@ -40,7 +42,8 @@ class ParticipantCalibrationTests(unittest.TestCase):
             checkout=root/"checkout"
             checkout.mkdir()
             out=root/"out"
-            r=cal.calibrate(out,commit,root=checkout,check=check,execute=execute)
+            r=cal.calibrate(out,commit,root=checkout,check=check,execute=execute,
+                            verify=lambda *_: {"archive_sha256":"c"*64})
             self.assertEqual(r["state"],"partial")
             self.assertEqual(r["metrics"][cal.KEYS[0]]["max_to_min_ratio"],2.)
             self.assertEqual(r["metrics"][cal.KEYS[-1]]["valid_runs"],1)
@@ -57,3 +60,54 @@ class ParticipantCalibrationTests(unittest.TestCase):
         r=cal.summarize([{"state":"environment_changed","environment_unchanged":False,"metrics":{k:row}},
                          {"state":"partial","environment_unchanged":True,"metrics":{k:{**row,"state":"partial"}}}])
         self.assertEqual(r[k]["valid_runs"],0)
+
+    def test_replay_matches_and_retains_exact_archive(self):
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            run=root/"run-01"
+            _,lock,_=make_archive(run)
+            report=json.loads((run/"participant-pilot.json").read_text(encoding="utf-8"))
+            projection=cal.replay_run(run,report,COMMIT,lock)
+            self.assertEqual(projection["valid"],len(cal.KEYS))
+            self.assertTrue((run/"participant-projection.json").is_file())
+            bundle=cal.collect_bundle(root)
+            with ZipFile(bundle) as z:
+                self.assertEqual(z.read("run-01/participant-submission.zip"),
+                                 (run/"participant-submission.zip").read_bytes())
+                self.assertNotIn("run-01/participant.zip",z.namelist())
+
+    def test_replay_rejects_changed_local_value(self):
+        with TemporaryDirectory() as tmp:
+            run=Path(tmp)/"run-01"
+            _,lock,_=make_archive(run)
+            report=json.loads((run/"participant-pilot.json").read_text(encoding="utf-8"))
+            report["metrics"][cal.KEYS[0]]["value"]*=2
+            with self.assertRaisesRegex(ValueError,"replay metric value mismatch"):
+                cal.replay_run(run,report,COMMIT,lock)
+
+    def test_rejected_replay_cannot_qualify_calibration(self):
+        commit="a"*40
+        def check(*_):
+            return {"commit":commit,"lock_sha256":"b"*64}
+        def execute(path):
+            path.mkdir()
+            rows={k:{"state":"complete","value":1.,"wall_s":.1} for k in cal.KEYS}
+            report={"protocol":PROTOCOL,"expected":len(rows),"valid":len(rows),
+                    "state":"complete","metrics":rows,"wall_s":1.,
+                    "environment_unchanged":True}
+            save_json(report,path/"participant-pilot.json")
+            return report
+        def reject(*_):
+            raise ValueError("replay mismatch")
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            checkout=root/"checkout"
+            checkout.mkdir()
+            out=root/"out"
+            report=cal.calibrate(out,commit,root=checkout,check=check,
+                                 execute=execute,verify=reject)
+            self.assertEqual(report["state"],"partial")
+            self.assertTrue(all(r["replay_state"]=="rejected" for r in report["runs"]))
+            self.assertTrue(all(r["valid_runs"]==0 for r in report["metrics"].values()))
+            with ZipFile(out/"calibration-evidence.zip") as z:
+                self.assertIn("run-01/participant-pilot.json",z.namelist())
