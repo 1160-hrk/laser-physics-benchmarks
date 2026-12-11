@@ -44,8 +44,9 @@ The earlier two-machine pilot-v2 rehearsal completed in roughly
 in short core calculations and native choices. These observations
 motivate v3 but do not demonstrate its runtime or reproducibility.
 No machine identifiers or individual measurement archives are committed.
-Physical validation of v3 on both machines and a many-core machine
-where feasible is still necessary. The calibration ZIP retains JSON/HTML and each exact participant-submission ZIP,
+Physical v3 calibration on the two initial machines is documented in the
+[calibration review](participant_v3_calibration_review.md). Many-core
+and clean-machine distribution acceptance remain open. The calibration ZIP retains JSON/HTML and each exact participant-submission ZIP,
 with its independently replayed projection and SHA-256 on successful verification.
 SQLite is excluded. Calibration revision 2 uses the same independent inspector as
 the participant ranking. A run must agree on metric eligibility, values, fastest
@@ -73,7 +74,8 @@ compatibility is required. Existing legacy data and running services are not
 modified by calibration.
 
 MVP priority: no Extended eigensystem or additional custom tuning
-required. Keep the twelve metric scope fixed pending v3 calibration.
+required. Retain the calibrated twelve-metric scope for the proposed initial lab pilot;
+use the exact measurement commit and lock in the calibration review.
 
 ## Offline calibration review
 
