@@ -14,7 +14,8 @@ from .memory_capacity import PROFILES, bandwidth_metric
 from .parallel import WORKER_HEADROOM
 from .participant_pilot import (PROTOCOL, CORE, NATIVE, BUDGET, CORE_SLOT, NATIVE_SLOT,
     PROCESS_SLOT, MEMORY_SLOT, SCREEN_ACTIVE, CONFIRM_ACTIVE, REPEATS, grid, choose,
-    CORE_REPEATS, NATIVE_REPEATS, timed_metric, finalists_for, plan)
+    CORE_REPEATS, NATIVE_REPEATS, timed_metric, finalists_for, plan,
+    BLAS_CASES, native_cap, native_grid)
 from .process_evidence import metric as process_metric, PROCESS_PROTOCOL
 from .registry import get_case
 from .release_review import environment_review
@@ -159,7 +160,13 @@ def inspect(raw,*,approved_commit,approved_lock):
             require(timeout(row,20),"native timeout")
             value,_=timed_metric(case,row,n,NATIVE_REPEATS,native=True)
             return value
-        return replay(grid(limit,physical),guarded(trial),False)
+        cap=limit
+        if ident in BLAS_CASES:
+            probe=get(f"native-{ident}-{profile}",limit,"screen",1)
+            require(timeout(probe,20),"native capacity trial timeout")
+            cap=native_cap(case,probe,limit)
+        return {**replay(native_grid(limit,physical,cap),guarded(trial),False),
+                "native_search_limit":cap}
     for ident,profile in NATIVE:
         metric(f"native/{ident}-{profile}","s",False,lambda i=ident,p=profile:native(i,p))
     def process():
