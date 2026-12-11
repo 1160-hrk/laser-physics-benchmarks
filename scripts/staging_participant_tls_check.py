@@ -31,7 +31,7 @@ def main():
                                 expected_digest=rp["archive_sha256"])
         cert,key=root/"cert.pem",root/"key.pem"
         subprocess.run(["openssl","req","-x509","-newkey","rsa:2048","-nodes",
-                        "-days","1","-subj","/CN=127.0.0.1","-addext","subjectAltName=IP:127.0.0.1",
+                        "-days","1","-subj","/CN=127.0.0.1","-addext","subjectAltName=IP:127.0.0.1,IP:192.0.2.10",
                         "-keyout",str(key),"-out",str(cert)],check=True,
                        stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=30)
         with socket.socket() as sock:
@@ -103,7 +103,28 @@ def main():
             rejected(lambda:client.confirm(stale),400,"ticket survived restart")
             require(client.board()["submission_count"]==1,"committed result lost")
             show_ranking(cfg,client,workspace,open_browser=browser)
-        print("Participant loopback TLS integration passed (synthetic timing fixtures; not hardware scores).")
+        # The real backend remains loopback-only even when its canonical Host
+        # is the external ingress address. A documentation IP is used solely
+        # with curl's local connection override; no outside traffic is sent.
+        external="192.0.2.10:18444"
+        env.update(LASERBENCH_PARTICIPANT_HOST=external,
+                   LASERBENCH_PARTICIPANT_BACKEND_PORT=str(port),
+                   LASERBENCH_PARTICIPANT_CERT=str(cert),
+                   LASERBENCH_PARTICIPANT_KEY=str(key))
+        command=[str(Path(sys.executable).parent/"gunicorn"),"--config",
+                 str(ROOT/"deployment/gunicorn_participant.py"),
+                 "laserbench.participant_wsgi:from_environment()"]
+        with server(command,env,root,port,context,ready_host=external):
+            require(request(port,context,"GET","/v2/board")[0]==403,
+                    "backend Host accepted instead of canonical Host")
+            raw=subprocess.check_output(["curl","-q","--noproxy","*","--fail","--silent",
+                "--show-error","--max-time","10","--cacert",str(cert),
+                "--connect-to",f"192.0.2.10:18444:127.0.0.1:{port}",
+                "https://"+external+"/v2/board"],timeout=15)
+            board=json.loads(raw)
+            require(board["series_sha256"]==series["series_sha256"]
+                    and board["submission_count"]==1,"canonical ingress series mismatch")
+        print("Participant loopback and canonical Host TLS integration passed (synthetic timing fixtures; not hardware scores).")
 
 
 if __name__=="__main__":

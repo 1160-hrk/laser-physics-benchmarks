@@ -127,3 +127,27 @@ Use the same separate participant database for the pilot only after
 reviewing the generated evidence; a staging service uses a disposable
 copy or a separately initialized directory. The legacy ranking service
 and database are not inputs to this process.
+
+## Canonical ingress and isolated backend
+
+The participant-specific Gunicorn configuration binds only to IPv4 loopback
+at LASERBENCH_PARTICIPANT_BACKEND_PORT. LASERBENCH_PARTICIPANT_HOST is
+the exact approved canonical IPv4 address and port, independently of the
+backend port. LASERBENCH_PARTICIPANT_CERT and LASERBENCH_PARTICIPANT_KEY
+must be absolute paths; the key must not be group/world accessible.
+The certificate must include the canonical address in its subjectAltName.
+Use the participant WSGI entry point, separate state, non-root identity and
+reviewed server environment. No existing service or port mapping is altered.
+The TLS staging test exercises the canonical Host and certificate with
+a local curl connection override, not an externally reachable listener.
+
+A Windows portproxy can hide the original peer address from WSL; client-side
+source-network checks are not server-side authorization. Before forwarding,
+review the actual Windows firewall profiles, effective inbound rules, explicit
+authorized source networks, interface/address ownership and institutional
+network policy. Do not expose this anonymous write API to the Internet or
+assume a globally routed campus address is private. Keep the backend local
+until the ingress restrictions and both allowed and denied client probes
+are verified. Do not disable TLS verification, replace the legacy rule,
+or create a broad allow rule. Service startup, host reboot/lifecycle,
+backups and physical distribution acceptance remain separate gates.
