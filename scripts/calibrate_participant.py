@@ -91,6 +91,13 @@ def replay_run(directory, report, commit, lock):
     archive=directory/"participant-submission.zip"
     pack(directory,archive)
     projection=inspect(archive.read_bytes(),approved_commit=commit,approved_lock=lock)
+    compare_projection(report,projection)
+    save_json(projection,directory/"participant-projection.json")
+    return projection
+
+
+def compare_projection(report, projection):
+    """Compare local eligibility and choices with replayed raw evidence."""
     require(set(projection["metrics"])==set(KEYS)
             and projection["expected"]==report["expected"]
             and projection["valid"]==report["valid"],"replay coverage mismatch")
@@ -110,8 +117,6 @@ def replay_run(directory, report, commit, lock):
                     and choice["recommended"]["parallelism"]==verified["recommended_parallelism"]
                     and choice["near_best_settings"]==verified["choice"]["near_best_settings"],
                     "replay recommendation mismatch")
-    save_json(projection,directory/"participant-projection.json")
-    return projection
 
 
 def collect_bundle(directory):
