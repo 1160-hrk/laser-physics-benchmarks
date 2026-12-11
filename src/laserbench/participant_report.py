@@ -79,7 +79,7 @@ def render_report(projection,alias):
             'th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}'
             'th{color:var(--muted);font-size:12px}td{font-size:14px}'
             '@media(max-width:520px){.summary-grid{grid-template-columns:1fr}}'
-            '</style></head><body><main><header><div class="eyebrow">LaserBench · Participant v3</div>'
+            '</style></head><body><main><header><div class="eyebrow">LaserBench · '+e(projection["protocol"])+'</div>'
             '<h1>Measurement results</h1><p><strong>'+e(alias)+'</strong> · '+e(m["cpu_model"])+
             '</p><p class="context">'+e(f"{m['ram_bytes']/2**30:,.1f} GiB")+
             ' RAM · '+e(m["logical_cpus"])+' logical CPUs · '+e(m["system"])+'</p></header>'

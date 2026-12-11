@@ -15,7 +15,8 @@ from .process_evidence import metric as process_metric
 from .registry import get_case
 from .runner import run_case, save_json
 
-PROTOCOL="participant-pilot-v3"
+PROTOCOL="participant-pilot-v4"
+BLAS_CASES=frozenset(("NM01","NM02"))
 CORE=(("QD01","standard"),("QD02","quick"),("QD03","quick"),
       ("NL02","quick"),("OP02","quick"),("LS03","quick"))
 NATIVE=(("NM01","quick"),("NM01","standard"),("NM02","standard"),("NM04","standard"))
@@ -59,6 +60,7 @@ def plan():
             "core_repeats":CORE_REPEATS,"native_repeats":NATIVE_REPEATS,
             "confirmation_launches":REPEATS,"near_screen_rate":NEAR_SCREEN_RATE,
             "practical_rate":PRACTICAL_RATE,
+            "native_capacity_policy":"validated-uniform-openblas-clamp-v1",
             "process_screen_active_s":SCREEN_ACTIVE,"process_confirm_active_s":CONFIRM_ACTIVE}
 
 
@@ -91,6 +93,38 @@ def grid(limit,physical):
     return list(dict.fromkeys(points))
 
 
+def native_cap(case,row,limit):
+    """Use only a numerically valid trial with a uniform observed OpenBLAS clamp.
+
+    A clamped trial establishes a candidate ceiling, never a performance
+    metric. Every retained candidate must still pass exact thread checks.
+    """
+    if case.id not in BLAS_CASES:
+        return limit
+    value,reason=timed_metric(case,row,limit,NATIVE_REPEATS,native=True)
+    if value is not None or reason!="reported_pool_mismatch" or timing_issue(row):
+        return limit
+    pools=row.get("native_threadpools")
+    observation=row.get("native_observation")
+    if not isinstance(pools,list) or not pools or not isinstance(observation,dict):
+        return limit
+    if observation.get("pool_observation")!="reported_mismatch":
+        return limit
+    if not all(isinstance(p,dict) and p.get("user_api")=="blas"
+               and p.get("internal_api")=="openblas"
+               and type(p.get("num_threads")) is int
+               and 1<=p["num_threads"]<limit for p in pools):
+        return limit
+    counts={p["num_threads"] for p in pools}
+    return counts.pop() if len(counts)==1 else limit
+
+
+def native_grid(limit,physical,cap):
+    # Preserve the original feasible candidates; replace unreachable
+    # counts with one explicitly tested ceiling.
+    return list(dict.fromkeys(min(n,cap) for n in grid(limit,physical)))
+
+
 def choose(confirmed,higher):
     if not confirmed:
         return None
@@ -101,9 +135,9 @@ def choose(confirmed,higher):
             "near_best_settings":sorted(r["parallelism"] for r in eligible)}
 
 
-def search(points,run,*,higher,deadline,clock,extra=True):
+def search(points,run,*,higher,deadline,clock,extra=True,screen_until=None):
     start=clock()
-    screen_deadline=start+max(0.,deadline-start)*.45
+    screen_deadline=start+max(0.,deadline-start)*.45 if screen_until is None else screen_until
     records=[]
     rates={}
     for n in points:
@@ -234,15 +268,30 @@ def run_pilot(output_dir,*,serial=run_case,parallel=run_parallel,bandwidth=isola
         return {"state":"complete" if positive(value) else "unavailable","value":value,
                 "reason":reason,"retried":retried}
     def native_action(case,folder,until):
-        def run(n,phase,i,deadline):
+        def trial(n,phase,i,deadline):
             left=int(deadline-clock())
             if left<1:
                 return None
             raw=serial(case,repeats=NATIVE_REPEATS,threads=n,timeout=min(20,left),warmup=True)
             save_json(raw,folder/f"{phase}-{n}-{i}.json")
+            return raw
+        probe=None
+        cap=cpu
+        began=clock()
+        screen_until=began+max(0.,until-began)*.45
+        if case.id in BLAS_CASES:
+            probe=trial(cpu,"screen",1,screen_until)
+            if probe is not None:
+                cap=native_cap(case,probe,cpu)
+        def run(n,phase,i,deadline):
+            raw=probe if probe is not None and n==cpu and phase=="screen" else trial(n,phase,i,deadline)
+            if raw is None:
+                return None
             value,_=timed_metric(case,raw,n,NATIVE_REPEATS,native=True)
             return value
-        return search_row(search(grid(cpu,physical),run,higher=False,deadline=until,clock=clock))
+        result=search(native_grid(cpu,physical,cap),run,higher=False,deadline=until,clock=clock,
+                      screen_until=screen_until)
+        return {**search_row(result),"native_search_limit":cap}
     def process_action(folder,until):
         case=get_case("QD02","quick")
         resources=admit(case,"auto")
