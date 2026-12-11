@@ -4,6 +4,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock,patch
 import unittest
+import json
+import subprocess
 
 from test_participant_ranking_store import projection,COMMIT,LOCK
 
@@ -74,3 +76,35 @@ class ParticipantLauncherTests(unittest.TestCase):
         self.assertEqual(lab.measure(self.cfg,self.root,directory,run),directory/"participant.zip")
         self.assertIn("participant-pilot",run.call_args_list[0].args[0])
         self.assertIn("participant-pack",run.call_args_list[1].args[0])
+
+    def test_local_timing_excludes_environment_setup(self):
+        with patch.object(lab,"perf_counter",side_effect=[0.,12.,15.,24.]):
+            self.assertEqual(self.flow(iter(["START",""])),0)
+        timing=json.loads((self.archive.parent/"launcher-timing.json").read_text())
+        self.assertEqual(timing["checkout_setup_wall_s"],12.)
+        self.assertEqual(timing["measurement_to_report_open_attempt_wall_s"],9.)
+        self.assertTrue(timing["within_600s_target"])
+        self.assertTrue(timing["includes_archive_preparation"])
+        self.client.preview.assert_not_called()
+
+    def test_failed_archive_preparation_opens_existing_report(self):
+        def failed(cfg,checkout,directory):
+            directory.mkdir()
+            (directory/"results.html").write_text("<h1>Retained local results</h1>")
+            raise subprocess.CalledProcessError(1,["participant-pack"])
+        self.execute.side_effect=failed
+        self.assertEqual(self.flow(iter(["START"])),2)
+        self.browser.assert_called_once()
+        self.client.board.assert_not_called()
+        self.client.preview.assert_not_called()
+        self.client.confirm.assert_not_called()
+        run=next((self.root/"participant-runs").iterdir())
+        self.assertTrue((run/"results.html").is_file())
+        self.assertFalse((run/"registered.json").exists())
+        self.assertFalse((run/"pending.json").exists())
+
+    def test_browser_false_does_not_prevent_saved_registration(self):
+        self.browser.return_value=False
+        self.assertEqual(self.flow(iter(["START",""])),0)
+        self.assertTrue((self.archive.parent/"pending.json").is_file())
+        self.client.preview.assert_not_called()
