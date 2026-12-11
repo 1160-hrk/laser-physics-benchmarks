@@ -106,7 +106,7 @@ class WindowsPilotTests(unittest.TestCase):
                 self.assertNotIn("--ranking-only",retry)
                 self.assertIn("Get-FileHash",retry)
                 self.assertEqual(json.loads(archive.read("LaserBench/distribution.json"))["protocol"],
-                                 "participant-v3")
+                                 "participant-v4")
                 self.assertIn(b"REGISTER",archive.read("LaserBench/READ ME.txt"))
                 self.assertFalse(any(n.endswith(".exe") for n in archive.namelist()))
         with self.assertRaises(ValueError):
