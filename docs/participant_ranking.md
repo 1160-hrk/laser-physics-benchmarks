@@ -69,3 +69,17 @@ The short-series distribution has not yet been built with real tools or
 verified on clean physical macOS/Windows computers. OS trust policies,
 first-run provisioning time and actual lab-network acceptance remain
 release gates. No private configuration or live reference is committed.
+
+## End-to-end staging gate
+
+scripts/staging_participant_tls_check.py uses the actual short-pilot
+orchestration, raw archive packer/inspector, isolated SQLite database,
+Gunicorn HTTPS transport, pinned client and launcher registration/retry
+path. Only numerical timings and physical environment are synthetic.
+Test offline measurement, preserved pending result, saved registration,
+partial rank suppression, browser views, untrusted certificate/Host,
+duplicate and ticket replay, and restart persistence. Run in the
+existing Ranking TLS staging workflow. The local pipeline test also
+mutates process evidence to reject an invalid reported numerical error.
+Successful synthetic staging is not proof of runtime, physical accuracy,
+clean-machine setup or lab network availability.
