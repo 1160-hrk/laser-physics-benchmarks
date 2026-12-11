@@ -65,6 +65,10 @@ def main():
                         prepare=lambda *_:root,execute=execute,open_browser=browser)
         require(result==2 and len(calls)==1 and len(opened)==1,"offline workflow failed")
         archive=calls[0]/"participant.zip"
+        report=calls[0]/"participant-report.html"
+        require(report.is_file() and opened[0]==report.resolve().as_uri(),
+                "validated local report not opened before registration")
+        require("10/12" in report.read_text(encoding="utf-8"),"local report coverage mismatch")
         require(archive.is_file() and (calls[0]/"pending.json").is_file(),"local retry evidence lost")
         require(not (calls[0]/"registered.json").exists(),"false registration receipt")
         with server(command,env,root,port,context):
