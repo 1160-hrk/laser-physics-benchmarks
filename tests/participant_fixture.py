@@ -14,11 +14,12 @@ from laserbench.process_evidence import COLUMNS,PROCESS_PROTOCOL
 COMMIT = "a"*40
 
 
-def make_archive(root, *, partial=False, factor=1.0, cpus=2):
+def make_archive(root, *, partial=False, factor=1.0, cpus=2, native_limit=None):
     root = Path(root)
-    assert factor in (1.,2.) and cpus==2
+    assert factor in (1.,2.) and cpus in (2,36)
+    assert native_limit is None or 1<=native_limit<cpus
     env = {"system": "Linux", "architecture": "x86_64", "cpu_model": "Synthetic fixture",
-           "logical_cpus": cpus, "physical_cpus": cpus, "ram_bytes": 2**36,
+           "logical_cpus": cpus, "physical_cpus": cpus if cpus==2 else cpus//2, "ram_bytes": 2**36,
            "python": "3.12.1", "wsl": False, "packages": PACKAGE_PINS,
            "git": {"commit": COMMIT, "dirty": False}}
     def environment():
@@ -30,13 +31,19 @@ def make_archive(root, *, partial=False, factor=1.0, cpus=2):
                 "memory_budget_bytes": 2**35,
                 "estimated_bytes_per_worker": case.estimated_bytes + WORKER_HEADROOM}
     def serial(case, *, repeats, threads, timeout, warmup):
-        elapsed = factor / threads
+        effective=min(threads,native_limit) if native_limit and case.id in ("NM01","NM02") else threads
+        elapsed = factor / effective
         row = {"case": case.metadata(), "status": "passed", "timeout_s": timeout,
                "requested_native_threads": threads, "requested_repeats": repeats,
                "requested_warmup": warmup, "times_s": [elapsed]*repeats, "median_s": elapsed,
                "checks": [{"passed": True, "warmup": warmup and i == 0} for i in range(repeats+int(warmup))],
                "native_threadpools": [{"num_threads": threads}],
                "requested_fft_workers":threads if case.id in FFT_CASES else None}
+        if native_limit is not None and case.id in ("NM01","NM02"):
+            row["native_threadpools"]=[{"user_api":"blas","internal_api":"openblas",
+                                       "num_threads":effective} for _ in range(2)]
+            row["native_observation"]={"requested_threads":threads,
+                "pool_observation":"reported_match" if threads==effective else "reported_mismatch"}
         if partial and case.id == "NM02" and case.profile == "standard":
             row.update(status="skipped", reason="synthetic_memory_skip")
         return row
