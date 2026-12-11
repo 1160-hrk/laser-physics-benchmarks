@@ -110,7 +110,7 @@ class DistributionTests(unittest.TestCase):
         with ZipFile(self.out) as archive:
             self.assertIn(b"--register-saved --config",archive.read("LaserBench/Register Saved Results.cmd"))
             self.assertIn(b"REGISTER",archive.read("LaserBench/READ ME.txt"))
-            self.assertEqual(json.loads(archive.read("LaserBench/distribution.json"))["protocol"],"participant-v3")
+            self.assertEqual(json.loads(archive.read("LaserBench/distribution.json"))["protocol"],"participant-v4")
 
     def test_mac_executable_modes(self):
         self.package("macos-arm64")

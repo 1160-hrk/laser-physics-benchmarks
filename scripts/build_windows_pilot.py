@@ -128,7 +128,7 @@ def build(config,commit,output,*,root=ROOT,source_archive=archive_source):
                     add_bytes(out,prefix+"distribution.json",json.dumps({
                         "schema_version":1,"target":"windows-x64","launcher_commit":commit,
                         "measurement_commit":cfg["measurement_commit"],
-                        "protocol":"participant-v3" if participant else "adaptive-v2" if "reference_archive_sha256" in cfg else "legacy-v1",
+                        "protocol":"participant-v4" if participant else "adaptive-v2" if "reference_archive_sha256" in cfg else "legacy-v1",
                         "certificate_sha256":cfg["certificate_sha256"],
                         "tool_downloads":[{"name":n,"url":u,"sha256":h} for n,u,h,_ in TOOLS]
                     },indent=2).encode())

@@ -280,7 +280,7 @@ def build(config,tools_zip,tools_sha256,target,commit,output,*,root=ROOT,source_
                         add_bytes(out,prefix+"distribution.json",json.dumps({
                             "schema_version":1,"target":target,"launcher_commit":commit,
                             "measurement_commit":cfg["measurement_commit"],"tools_sha256":tools_sha256,
-                            "protocol":"participant-v3" if participant else "adaptive-v2" if "reference_archive_sha256" in cfg else "legacy-v1",
+                            "protocol":"participant-v4" if participant else "adaptive-v2" if "reference_archive_sha256" in cfg else "legacy-v1",
                             "certificate_sha256":cfg["certificate_sha256"]},indent=2).encode())
             except BaseException:
                 if created:
