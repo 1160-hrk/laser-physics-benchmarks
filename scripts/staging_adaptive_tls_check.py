@@ -20,7 +20,7 @@ from lab_measure import workflow, show_ranking
 
 
 @contextmanager
-def server(command, env, root, port, context):
+def server(command, env, root, port, context, *, ready_host=None):
     with (root/"adaptive-server.log").open("wb") as log:
         proc = subprocess.Popen(command, cwd=ROOT, env=env, stdout=log, stderr=log)
         try:
@@ -29,7 +29,8 @@ def server(command, env, root, port, context):
                 if proc.poll() is not None or monotonic() >= deadline:
                     raise RuntimeError("adaptive TLS staging startup failed")
                 try:
-                    status, _, _ = request(port, context, "GET", "/v2/board")
+                    status, _, _ = request(port, context, "GET", "/v2/board",
+                                           headers={"Host": ready_host} if ready_host else None)
                     require(status == 200, "adaptive board unavailable")
                     break
                 except (ConnectionError, TimeoutError):
