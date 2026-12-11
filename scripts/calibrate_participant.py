@@ -29,6 +29,7 @@ def summarize(reports):
         values=[]
         settings=[]
         practical=[]
+        near_best=[]
         states=[]
         walls=[]
         for report in reports:
@@ -46,12 +47,43 @@ def summarize(reports):
             values.append(value if eligible else None)
             settings.append(best.get("parallelism",1) if eligible else None)
             practical.append(selected.get("parallelism",1) if eligible else None)
+            near_best.append(choice.get("near_best_settings") if eligible and choice else None)
         valid=[v for v in values if v is not None]
         result[key]={"states":states,"wall_s":walls,"values":values,
             "valid_runs":len(valid),"median":median(valid) if valid else None,
             "max_to_min_ratio":max(valid)/min(valid) if len(valid)>1 else None,
-            "fastest_settings":settings,"practical_settings":practical}
+            "fastest_settings":settings,"practical_settings":practical,
+            "near_best_settings_by_run":near_best}
     return result
+
+
+def review_repeatability(metrics, requested_runs):
+    """Provisional review flags, not a scoring or release authorization."""
+    rows={}
+    for key in KEYS:
+        m=metrics[key]
+        ratio=m["max_to_min_ratio"]
+        coverage=m["valid_runs"]==requested_runs and requested_runs>=2
+        rate_state=("insufficient" if not coverage or not positive(ratio) else
+                    "within_review_band" if ratio<=1.05 else "review")
+        parallel=not key.startswith("core/")
+        sets=m["near_best_settings_by_run"]
+        common=None
+        if parallel and coverage and all(isinstance(v,list) and v for v in sets):
+            common=sorted(set.intersection(*(set(v) for v in sets)))
+        settings_state=("not_applicable" if not parallel else
+                        "insufficient" if common is None else
+                        "common_confirmed_setting" if common else "review")
+        rows[key]={"performance":rate_state,"parallel_settings":settings_state,
+                   "common_confirmed_near_best_settings":common,
+                   "recommended_setting_identical":(
+                       len(set(m["practical_settings"]))==1 if parallel and coverage else None)}
+    return {"kind":"provisional-repeatability-review","max_to_min_review_ratio":1.05,
+            "minimum_repetitions":2,"metrics":rows,
+            "review_required":any(r["performance"]!="within_review_band" or
+                r["parallel_settings"] not in ("not_applicable","common_confirmed_setting")
+                for r in rows.values()),
+            "release_approved":False}
 
 
 def replay_run(directory, report, commit, lock):
@@ -114,7 +146,7 @@ def calibrate(directory,commit,*,repeats=2,ac="unknown",power_mode="unknown",
     info=check(root,False)
     require(info["commit"]==commit,"checkout does not match measurement commit")
     directory.mkdir(parents=True,exist_ok=False)
-    report={"kind":"participant-hardware-calibration","revision":2,"protocol":PROTOCOL,
+    report={"kind":"participant-hardware-calibration","revision":3,"protocol":PROTOCOL,
             "scored":False,"started_utc":utc(),"commit":commit,"lock_sha256":info["lock_sha256"],
             "preflight":info,"conditions_self_reported":{"ac":ac,"power_mode":power_mode},
             "requested_runs":repeats,"target_wall_s":BUDGET,"runs":[],"metrics":{},
@@ -123,6 +155,7 @@ def calibrate(directory,commit,*,repeats=2,ac="unknown",power_mode="unknown",
     start=perf_counter()
     def checkpoint():
         report["metrics"]=summarize(reports)
+        report["repeatability_review"]=review_repeatability(report["metrics"],repeats)
         save_json(report,directory/"calibration.json")
     checkpoint()
     try:
