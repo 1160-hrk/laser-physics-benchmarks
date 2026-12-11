@@ -30,12 +30,13 @@ cp "$work/git-src/COPYING" "$tools/licenses/git-COPYING"
 cp "$root/scripts/build_macos_tools.sh" "$tools/licenses/git-build-recipe.sh"
 # Build only Git and its HTTPS transport against the platform SDK.
 # Keep Homebrew libraries out of the build and inspect Mach-O dependencies.
+# Git 2.56 still supports its upstream C-only implementation (NO_RUST).
 (
     cd "$work/git-src"
     export PATH=/usr/bin:/bin:/usr/sbin:/sbin
     export MACOSX_DEPLOYMENT_TARGET=13.0
     export SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
-    /usr/bin/make -j4 NO_GETTEXT=YesPlease NO_TCLTK=YesPlease \
+    /usr/bin/make -j4 NO_RUST=YesPlease NO_GETTEXT=YesPlease NO_TCLTK=YesPlease \
         NO_PERL=YesPlease NO_PYTHON=YesPlease NO_EXPAT=YesPlease \
         NO_OPENSSL=YesPlease NO_UNCOMPRESS2=YesPlease \
         git git-remote-http
