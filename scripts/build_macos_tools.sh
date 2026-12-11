@@ -12,40 +12,35 @@ repo="$(git -C "$root" remote get-url origin)"
 case "$repo" in https://github.com/*.git|https://github.com/*/*) ;; *) echo "Use an HTTPS GitHub checkout"; exit 2;; esac
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-git_commit=03b41523c576f26ad34085378717a0c1b287470f
-git_version=2.56.1
 uv_version=0.13.13
 asset=uv-aarch64-apple-darwin
 tools="$work/tools"
-mkdir -p "$tools/git/bin" "$tools/git/libexec/git-core" \
-    "$tools/git/share/git-core/templates" "$tools/uv" "$tools/licenses"
-# Fetch only the reviewed Git commit; no tag movement or latest resolution.
-git init -q "$work/git-src"
-git -C "$work/git-src" fetch --depth=1 https://github.com/git/git.git "$git_commit"
-git -C "$work/git-src" checkout --detach FETCH_HEAD
-test "$(git -C "$work/git-src" rev-parse HEAD)" = "$git_commit"
-git -C "$work/git-src" archive --format=tar.gz --prefix="git-$git_version/" \
-    "$git_commit" > "$tools/licenses/git-source.tar.gz"
-cp "$work/git-src/COPYING" "$tools/licenses/git-COPYING"
-cp "$root/scripts/build_macos_tools.sh" "$tools/licenses/git-build-recipe.sh"
-# Build only Git and its HTTPS transport against the platform SDK.
-# Keep Homebrew libraries out of the build and inspect Mach-O dependencies.
-# Git 2.56 still supports its upstream C-only implementation (NO_RUST).
-(
-    cd "$work/git-src"
-    export PATH=/usr/bin:/bin:/usr/sbin:/sbin
-    export MACOSX_DEPLOYMENT_TARGET=13.0
-    export SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
-    /usr/bin/make -j4 NO_RUST=YesPlease NO_GETTEXT=YesPlease NO_TCLTK=YesPlease \
-        NO_PERL=YesPlease NO_PYTHON=YesPlease NO_EXPAT=YesPlease \
-        NO_OPENSSL=YesPlease NO_UNCOMPRESS2=YesPlease \
-        git git-remote-http
-)
-cp "$work/git-src/git" "$tools/git/bin/git"
-for helper in git-remote-http git-remote-https; do
-    cp "$work/git-src/git-remote-http" "$tools/git/libexec/git-core/$helper"
-done
-printf '%s\n' 'LaserBench measurement checkout' > "$tools/git/share/git-core/templates/description"
+mkdir -p "$tools/git/bin" "$tools/git/wheels" "$tools/uv" "$tools/licenses"
+cp "$root/scripts/portable_git/git" "$root/scripts/portable_git/git_adapter.py" "$tools/git/bin/"
+cp "$root/scripts/portable_git/requirements.txt" "$root/scripts/portable_git/prepare.sh" "$tools/git/"
+# Download only hash-pinned, platform-independent wheels. The original wheel
+# archives retain their distribution metadata and license files.
+python3 -m pip download --only-binary=:all: --platform any --implementation py --abi none \
+    --python-version 3.12 --no-deps --require-hashes -r "$tools/git/requirements.txt" \
+    -d "$tools/git/wheels"
+python3 - "$tools" <<'PY'
+from pathlib import Path
+from zipfile import ZipFile
+import sys
+root=Path(sys.argv[1])
+wheels=sorted((root/"git/wheels").glob("*.whl"))
+assert len(wheels)==2
+for wheel in wheels:
+    assert wheel.name.endswith("-py3-none-any.whl") or wheel.name.endswith("-py2.py3-none-any.whl")
+    with ZipFile(wheel) as z:
+        assert z.testzip() is None
+        assert not any(n.lower().endswith((".so",".dylib",".pyd",".dll")) for n in z.namelist())
+        licenses=[n for n in z.namelist() if ".dist-info/" in n and
+                  ("license" in n.lower() or "copying" in n.lower()) and not n.endswith("/")]
+        assert licenses, wheel.name
+        for i,n in enumerate(licenses):
+            (root/"licenses"/(wheel.name+"-"+str(i)+"-"+Path(n).name)).write_bytes(z.read(n))
+PY
 # Download a versioned upstream artifact, verify its provenance before extraction.
 gh release download "$uv_version" --repo astral-sh/uv \
     --pattern "$asset.tar.gz" --dir "$work"
@@ -58,38 +53,14 @@ for license in LICENSE-MIT LICENSE-APACHE; do
         "https://raw.githubusercontent.com/astral-sh/uv/$uv_version/$license" \
         -o "$tools/licenses/uv-$license"
 done
-chmod 755 "$tools/git/bin/git" "$tools/git/libexec/git-core/"* "$tools/uv/uv"
-printf 'Git %s (%s); uv %s; macOS arm64\n' \
-    "$git_version" "$git_commit" "$uv_version" > "$tools/licenses/NOTICE"
-for exe in "$tools/git/bin/git" "$tools/git/libexec/git-core/"* "$tools/uv/uv"; do
-    test "$(lipo -archs "$exe")" = arm64
-    otool -L "$exe"
-    otool -L "$exe" | tail -n +2 | awk '{print $1}' | while read -r lib; do
-        case "$lib" in /usr/lib/*|/System/Library/*) ;; *) echo "Unexpected dependency: $lib"; exit 1;; esac
-    done
-done
-# Copy to a different path before smoke testing; never call system Git here.
-relocated="$work/relocated tools"
-mv "$tools" "$relocated"
-(
-    export PATH="$relocated/git/bin:$relocated/uv:/usr/bin:/bin:/usr/sbin:/sbin"
-    export GIT_EXEC_PATH="$relocated/git/libexec/git-core"
-    export GIT_TEMPLATE_DIR="$relocated/git/share/git-core/templates"
-    export GIT_CONFIG_NOSYSTEM=1
-    export GIT_CONFIG_GLOBAL=/dev/null
-    test "$(command -v git)" = "$relocated/git/bin/git"
-    git --version | grep -F "git version $git_version"
-    uv --version | grep -F "uv $uv_version"
-    measurement=9ff1cfe019c38050594b3aff990634110ba51448
-    git clone --no-checkout -- "$repo" "$work/measurement"
-    git -C "$work/measurement" checkout --detach "$measurement"
-    test "$(git -C "$work/measurement" rev-parse HEAD)" = "$measurement"
-    test -z "$(git -C "$work/measurement" status --porcelain --untracked-files=all)"
-    cd "$work/measurement"
-    git show "$measurement:uv.lock" | shasum -a 256 |
-        grep -F '442183e9a5329884f16e09b28d01a682de1e588fe5f31b3e770d8d080ba39bb5'
-    uv run --locked --python 3.12 python scripts/first_run.py --setup-only
-)
+chmod 755 "$tools/git/bin/git" "$tools/uv/uv"
+printf 'Pure Python Git adapter; Dulwich and urllib3 (see requirements.txt); uv %s; macOS arm64\n' \
+    "$uv_version" > "$tools/licenses/NOTICE"
+test "$(lipo -archs "$tools/uv/uv")" = arm64
+codesign --verify --strict "$tools/uv/uv"
+otool -L "$tools/uv/uv"
+# ZIP first, then extract and test exactly the distributed bytes.
+relocated="$tools"
 # ZIP regular files with their executable modes; no symlinks.
 python3 - "$relocated" "$output" <<'PY'
 from pathlib import Path
@@ -104,3 +75,32 @@ with ZipFile(sys.argv[2],"x",compression=ZIP_DEFLATED) as archive:
             archive.write(p,p.relative_to(root).as_posix())
 PY
 shasum -a 256 "$output"
+
+# Verify relocated extracted tools with the same bootstrap used by participants.
+python3 - "$output" "$work/relocated tools" <<'PY'
+from pathlib import Path
+from zipfile import ZipFile
+import sys
+with ZipFile(sys.argv[1]) as z:
+    assert z.testzip() is None
+    for member in z.infolist():
+        path=Path(z.extract(member,sys.argv[2]))
+        path.chmod((member.external_attr>>16)&0o777)
+PY
+(
+    tools_root="$work/relocated tools"
+    adapter_tmp="$work/adapter"
+    mkdir -m 700 "$adapter_tmp"
+    source "$tools_root/git/prepare.sh"
+    test "$(command -v git)" = "$tools_root/git/bin/git"
+    uv --version | grep -F "uv $uv_version"
+    measurement=32c3060201d32130c6cbd47bc143af89efd1868a
+    git clone --no-checkout -- "$repo" "$work/measurement"
+    git -C "$work/measurement" checkout --detach "$measurement"
+    test "$(git -C "$work/measurement" rev-parse HEAD)" = "$measurement"
+    test -z "$(git -C "$work/measurement" status --porcelain --untracked-files=all)"
+    cd "$work/measurement"
+    git show "$measurement:uv.lock" | shasum -a 256 |
+        grep -F '442183e9a5329884f16e09b28d01a682de1e588fe5f31b3e770d8d080ba39bb5'
+    uv run --locked --python 3.12 python scripts/first_run.py --setup-only
+)
