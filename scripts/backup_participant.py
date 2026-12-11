@@ -20,7 +20,8 @@ def digest(path):
 
 
 def sync(path):
-    with path.open("rb") as stream:
+    # Windows _commit requires a writable file descriptor.
+    with path.open("r+b") as stream:
         os.fsync(stream.fileno())
 
 
