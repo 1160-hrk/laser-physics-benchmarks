@@ -2,6 +2,7 @@
 import argparse
 from datetime import datetime, timezone
 from hashlib import sha256
+from math import isclose
 from pathlib import Path
 from statistics import median
 from time import perf_counter
@@ -12,6 +13,7 @@ from laserbench.adaptive_validation import COMMIT
 from laserbench.comparison import require, positive
 from laserbench.participant_pilot import run_pilot, PROTOCOL, CORE, NATIVE, BUDGET
 from laserbench.runner import save_json
+from laserbench.participant_validation import pack, inspect
 
 KEYS=tuple(f"core/{i}-{p}" for i,p in CORE)+("process/QD02-quick",)+tuple(
     f"native/{i}-{p}" for i,p in NATIVE)+("memory/standard",)
@@ -52,14 +54,45 @@ def summarize(reports):
     return result
 
 
+def replay_run(directory, report, commit, lock):
+    """Check local results against the same independent replay used by ranking."""
+    archive=directory/"participant-submission.zip"
+    pack(directory,archive)
+    projection=inspect(archive.read_bytes(),approved_commit=commit,approved_lock=lock)
+    require(set(projection["metrics"])==set(KEYS)
+            and projection["expected"]==report["expected"]
+            and projection["valid"]==report["valid"],"replay coverage mismatch")
+    for key in KEYS:
+        local=report["metrics"].get(key,{})
+        verified=projection["metrics"][key]
+        eligible=local.get("state")=="complete"
+        require(eligible==(verified["state"]=="valid"),"replay metric eligibility mismatch")
+        if not eligible:
+            continue
+        choice=local.get("choice") or {}
+        value=choice.get("fastest",{}).get("value",local.get("value"))
+        require(positive(value) and isclose(value,verified["value"],rel_tol=1e-12,abs_tol=0.),
+                "replay metric value mismatch")
+        if choice:
+            require(choice["fastest"]["parallelism"]==verified["parallelism"]
+                    and choice["recommended"]["parallelism"]==verified["recommended_parallelism"]
+                    and choice["near_best_settings"]==verified["choice"]["near_best_settings"],
+                    "replay recommendation mismatch")
+    save_json(projection,directory/"participant-projection.json")
+    return projection
+
+
 def collect_bundle(directory):
-    """Copy only JSON evidence and generated HTML, not SQLite, paths or logs."""
+    """Retain raw evidence and exact submission bytes, not DBs or logs."""
     path=directory/"calibration-evidence.zip"
     entries=[]
     for item in sorted(directory.rglob("*")):
         if item.is_symlink():
             raise ValueError("symlink in calibration directory")
-        if item.is_file() and item.suffix in (".json",".html"):
+        relative=item.relative_to(directory)
+        is_submission=(len(relative.parts)==2 and relative.parts[0].startswith("run-")
+                       and item.name=="participant-submission.zip")
+        if item.is_file() and (item.suffix in (".json",".html") or is_submission):
             entries.append(item)
     with ZipFile(path,"x",compression=ZIP_DEFLATED) as out:
         for item in entries:
@@ -70,7 +103,7 @@ def collect_bundle(directory):
 
 
 def calibrate(directory,commit,*,repeats=2,ac="unknown",power_mode="unknown",
-              root=ROOT,check=preflight,execute=run_pilot):
+              root=ROOT,check=preflight,execute=run_pilot,verify=replay_run):
     root=Path(root).resolve()
     directory=Path(directory).resolve()
     require(isinstance(commit,str) and COMMIT.fullmatch(commit),"explicit full commit required")
@@ -81,7 +114,7 @@ def calibrate(directory,commit,*,repeats=2,ac="unknown",power_mode="unknown",
     info=check(root,False)
     require(info["commit"]==commit,"checkout does not match measurement commit")
     directory.mkdir(parents=True,exist_ok=False)
-    report={"kind":"participant-hardware-calibration","revision":1,"protocol":PROTOCOL,
+    report={"kind":"participant-hardware-calibration","revision":2,"protocol":PROTOCOL,
             "scored":False,"started_utc":utc(),"commit":commit,"lock_sha256":info["lock_sha256"],
             "preflight":info,"conditions_self_reported":{"ac":ac,"power_mode":power_mode},
             "requested_runs":repeats,"target_wall_s":BUDGET,"runs":[],"metrics":{},
@@ -107,7 +140,19 @@ def calibrate(directory,commit,*,repeats=2,ac="unknown",power_mode="unknown",
             entry.update(state=m["state"],wall_s=duration,within_target=duration<=BUDGET,
                          reported_wall_s=m["wall_s"],valid=m["valid"],expected=m["expected"],
                          environment_unchanged=m.get("environment_unchanged") is True)
-            reports.append(m)
+            entry["replay_state"]="unavailable"
+            if m["state"] in ("complete","partial"):
+                try:
+                    projection=verify(directory/name,m,commit,info["lock_sha256"])
+                    entry.update(replay_state="verified",archive_sha256=projection["archive_sha256"])
+                except (OSError,ValueError,KeyError,TypeError,AttributeError,RuntimeError,OverflowError):
+                    # Preserve all raw evidence but never admit a failed replay
+                    # to calibration repeatability or a reference candidate.
+                    entry["replay_state"]="rejected"
+            if entry["replay_state"]=="verified":
+                reports.append(m)
+            else:
+                reports.append({**m,"state":"replay_unverified"})
             checkpoint()
             if m["state"]=="interrupted":
                 report["state"]="interrupted"
@@ -116,6 +161,7 @@ def calibrate(directory,commit,*,repeats=2,ac="unknown",power_mode="unknown",
         else:
             report["state"]="complete" if all(e["state"]=="complete" and e["within_target"]
                          and e["valid"]==e["expected"] and e["environment_unchanged"]
+                         and e["replay_state"]=="verified"
                          for e in report["runs"]) else "partial"
     except KeyboardInterrupt:
         report["state"]="interrupted"
