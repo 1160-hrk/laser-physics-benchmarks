@@ -266,7 +266,7 @@ def render(report):
             "<p>Median of six timed blocks (two fresh processes), divided by round trips per block. "
             "Speedup uses SciPy workers=1 for the identical shape and input. NumPy has no explicit worker request. "
             "CPU time / wall time is not a verified active thread count. "
-            "Optional FFTW uses FFTW_ESTIMATE with the interface cache enabled after a warmup; "
+            "Optional FFTW uses FFTW_ESTIMATE with the interface cache enabled before the untimed warmup; "
             "cache hits are not verified. First block times are retained separately in JSON.</p>"
             "<table><tr><th>Shape</th><th>Dimensions</th><th>Backend API</th><th>Workers</th>"
             "<th>Coverage</th><th>Seconds / round trip</th><th>Speedup</th><th>CPU equivalent</th></tr>"+
