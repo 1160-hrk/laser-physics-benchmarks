@@ -1,11 +1,13 @@
 """Backend evidence and comparison gates; synthetic timings are not scores."""
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
 
 from laserbench.blas_diagnostic import backend_evidence, characterize_blas, compare
-from laserbench.custom_tuning import custom_case
+from laserbench.custom_tuning import custom_case, trial_value
+from laserbench.runner import run_case
 
 
 def fixture(case, threads, family="mkl", factor=1., version="1"):
@@ -42,6 +44,17 @@ class BlasDiagnosticTests(unittest.TestCase):
         self.assertIsNotNone(backend_evidence(row,"mkl"))
         row["native_threadpools"]=[]
         self.assertIsNone(backend_evidence(row,"mkl"))
+
+    def test_real_optional_backend_worker(self):
+        family=os.environ.get("LASERBENCH_EXPECT_BLAS")
+        if not family:
+            self.skipTest("optional explicit backend environment not selected")
+        for ident in ("NM01","NM02"):
+            c=custom_case(ident,128)
+            for n in (1,2):
+                raw=run_case(c,repeats=1,threads=n,timeout=60,warmup=True)
+                self.assertIsNotNone(backend_evidence(raw,family),raw)
+                self.assertIsNotNone(trial_value(c,raw,n),raw)
 
     def measure(self, root, family, factor=1., actual=None, drift=False):
         count=[0]
