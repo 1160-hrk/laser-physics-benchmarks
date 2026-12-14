@@ -3,7 +3,6 @@ from html import escape
 from pathlib import Path
 from statistics import median
 from time import perf_counter
-import math
 
 from .comparison import single_metric, positive
 from .custom_tuning import custom_case, trial_value
@@ -46,7 +45,7 @@ def observed_cap(case, raw, requested):
         return requested
     obs = raw.get("native_observation") or {}
     pools = raw.get("native_threadpools")
-    if obs.get("pool_observation") != "reported_mismatch" or not pools:
+    if obs.get("pool_observation") != "reported_mismatch" or not isinstance(pools,list) or not pools:
         return requested
     if not all(isinstance(p, dict) and p.get("user_api") == "blas"
                and p.get("internal_api") == "openblas"
@@ -240,8 +239,12 @@ def characterize(output, *, budget_s=900, worker_timeout_s=60, tiers=3,
                            else "partial")
     except KeyboardInterrupt:
         report["state"] = "interrupted"
+        for point in report["points"]:
+            point["recommendation"] = None
     except BaseException:
         report["state"] = "error"
+        for point in report["points"]:
+            point["recommendation"] = None
         raise
     finally:
         checkpoint()
