@@ -140,6 +140,8 @@ def native_rows(root,r,p):
     screens,samples=three_trials(p,lambda t:t["threads"],"value_s",raw_value)
     cap=p["candidate_limit"]
     initial=r["initial_grid"]
+    if initial!=native_map.grid(r["cpu_scope"]["search_cpu_limit"],r["environment"]["physical_cpus"]):
+        raise ValueError("native initial grid mismatch")
     if type(cap) is not int or cap<1 or cap>max(initial):
         raise ValueError("invalid native candidate cap")
     if cap<max(initial):
@@ -173,7 +175,10 @@ def memory_rows(root,r,p):
     def raw_value(t):
         return bandwidth_metric(load(root,t["file"]),n,it,t["workers"])
     screens,samples=three_trials(p,lambda t:t["workers"],"value",raw_value)
-    grid=[1] if s["array_bytes"]<6*2**20 else [v for v in r["initial_grid"] if v<=n]
+    initial=native_map.grid(r["cpu_scope"]["search_cpu_limit"],r["environment"]["physical_cpus"])
+    if initial!=r["initial_grid"]:
+        raise ValueError("memory initial grid mismatch")
+    grid=[1] if s["array_bytes"]<6*2**20 else [v for v in initial if v<=n]
     valid={w:v for w,v in screens.items() if positive(v)}
     selected=sorted({1,min(w for w,v in valid.items() if v>=.95*max(valid.values())),
                      *sorted(valid,key=lambda w:(-valid[w],w))[:2]}) if valid else []
@@ -237,8 +242,11 @@ def fft_rows(root,r,p):
 def quantum_rows(root,r,p):
     t=r["requested_threads"]
     results=[]
+    expected_profile={"tdse":"custom-tdse","lindblad":"quantum-map-density","spmv":"quantum-map-spmv"}[p["kind"]]
     for q in p["cases"]:
         c=case_from(q["case"])
+        if c.profile!=expected_profile or not 1<=t<=r["cpu_scope"]["search_cpu_limit"]:
+            raise ValueError("quantum scope or profile mismatch")
         trials=q["trials"]
         if q["state"]!="completed" or sorted(v["repeat"] for v in trials)!=[1,2,3]:
             raise ValueError("incomplete quantum confirmations")
@@ -289,6 +297,8 @@ def hybrid_rows(root,r,p):
         seconds=r["screen_seconds"] if t["phase"]=="screen" else r["confirm_seconds"]
         return hybrid_map.rate(c,load(root,t["file"]),key(t),seconds,read(root,t["journal"]))
     screens,samples=three_trials(p,key,"jobs_per_s",raw_value)
+    if r["cpu_limit"]!=r["cpu_scope"]["search_cpu_limit"] or r["protocol"]!="warm-fixed-input-batch-wall-v2":
+        raise ValueError("hybrid scope or protocol mismatch")
     grid=hybrid_map.candidate_grid(r["cpu_limit"],r["environment"]["physical_cpus"],
                                   p["initial_memory_worker_limit"])
     valid={n:v for n,v in screens.items() if positive(v)}
@@ -334,9 +344,13 @@ def ingest(label,root,source_id):
     source={"id":source_id,"alias":label,"kind":kind,"state":r["state"],
             "report_sha256":sha256(read(root,names[0]).read_bytes()).hexdigest(),
             "machine":{k:r["environment"][k] for k in MACHINE},
-            "provenance":info,"coverage":[]}
+            "provenance":info,"cpu_scope":r["cpu_scope"],"coverage":[]}
     results=[]
     for i,p in enumerate(r["points"]):
+        # Explicitly show missing points as well as eligible points.
+        m=p.get("case") or p.get("spec") or ((p.get("cases") or [{}])[0].get("case") or {})
+        detail={"point":i,"workload":m.get("algorithm") or m.get("name") or p.get("kind") or "memory",
+                "parameters":m.get("parameters") or {k:m[k] for k in ("shape","array_bytes") if k in m}}
         # FFT has no point state field; its adapter requires all launches.
         try:
             if kind!="fft-shape-diagnostic" and p.get("state")!="completed":
@@ -344,9 +358,11 @@ def ingest(label,root,source_id):
             rows=ADAPTERS[kind](root,r,p)
         except (ValueError,KeyError,TypeError,IndexError,OSError,StopIteration) as exc:
             # Do not export exception text: local paths can appear in errors.
-            source["coverage"].append({"point":i,"state":"excluded","reason":type(exc).__name__})
+            source["coverage"].append({**detail,"state":"excluded",
+                                       "reason":"incomplete point" if p.get("state") not in (None,"completed") else "raw evidence or protocol check failed",
+                                       "error_type":type(exc).__name__})
             continue
-        source["coverage"].append({"point":i,"state":"eligible","rows":len(rows)})
+        source["coverage"].append({**detail,"state":"eligible","rows":len(rows)})
         for v in rows:
             if not v["settings"] or not all(positive(s.get("value")) for s in v["settings"]):
                 raise ValueError("invalid derived rate")
@@ -383,8 +399,36 @@ def assemble(inputs):
         comparisons.append({"contract":k,"members":members,
                             "best_observed_alias":best["alias"] if unique and len(members)>=2 else None,
                             "reason":None if unique and len(members)>=2 else "duplicate alias or only one eligible system"})
+    # Local backend comparisons are explicitly separate from same-backend
+    # cross-machine comparisons. For BLAS, require matched machine metadata,
+    # CPU scope, case, source and application versions. An alias still does
+    # not authenticate the physical machine. Repeated inputs are ambiguous.
+    local=defaultdict(list)
+    for v in rows:
+        src=sources[v["source_id"]-1]
+        if v["kind"]=="fft-shape-diagnostic":
+            w=v["workload"]
+            k={"kind":"FFT","source_id":v["source_id"],"alias":v["alias"],
+               "spec":w["spec"],"input_sha256":w["input_sha256"]}
+            local[canonical(k)].append((w["backend"],v))
+        elif v["kind"]=="blas-environment-map":
+            k={"kind":"BLAS","alias":v["alias"],"workload":v["workload"],
+               "provenance":v["provenance"],"machine":src["machine"],"cpu_scope":src["cpu_scope"]}
+            local[canonical(k)].append((v["backend_family"],v))
+    backends=[]
+    for key,members in sorted(local.items()):
+        families=[b for b,_ in members]
+        if len(set(families))<2:
+            continue
+        unique=len(families)==len(set(families))
+        best=min(members,key=lambda bv:bv[1]["fastest"]["value"])
+        backends.append({"contract":json.loads(key),"options":[{"backend":b,"source_id":v["source_id"],
+                         "fastest":v["fastest"],"practical":v["preferred"],
+                         "backend_evidence":v.get("backend_evidence") or v.get("fft_build")}
+                         for b,v in members],"fastest_observed_backend":best[0] if unique else None,
+                         "reason":None if unique else "multiple runs of one backend; select a run explicitly"})
     return {"kind":"workload-advisor","revision":1,"scored":False,"sources":sources,
-            "comparisons":comparisons,"limitations":[
+            "comparisons":comparisons,"local_backend_comparisons":backends,"limitations":[
                 "Only explicitly supplied, locally trusted diagnostic directories; not an archive security validator.",
                 "Revalidated raw confirmation evidence, not authenticated measurements; aliases do not prove machine identity.",
                 "Eligible complete points only; partial points are excluded, not scored as zero.",
@@ -406,6 +450,18 @@ def render(report):
     coverage=table(("Source","Alias","Diagnostic","Eligible points","Excluded points"),[
         (s["id"],s["alias"],s["kind"],sum(x["state"]=="eligible" for x in s["coverage"]),
          sum(x["state"]=="excluded" for x in s["coverage"])) for s in report["sources"]])
+    excluded=table(("Source","Workload","Parameters","Reason"),[
+        (s["id"],p["workload"],canonical(p["parameters"]),p["reason"])
+        for s in report["sources"] for p in s["coverage"] if p["state"]=="excluded"])
+    backend_sections=[]
+    for g in report["local_backend_comparisons"]:
+        c=g["contract"]
+        title=c["kind"]+" / "+c["alias"]+" / "+canonical(c.get("spec") or c.get("workload"))
+        backend_sections.append("<h3>"+e(title)+"</h3><p>Fastest observed backend: "+
+            e(g["fastest_observed_backend"] or "not assigned")+"</p>"+table(
+            ("Backend","Source","Fastest","Practical"),
+            [(x["backend"],x["source_id"],fmt(x["fastest"],"s"),fmt(x["practical"],"s"))
+             for x in g["options"]]))
     sections=[]
     for g in report["comparisons"]:
         c=g["contract"]
@@ -430,7 +486,9 @@ def render(report):
             "table{border-collapse:collapse;width:100%;margin-bottom:1rem}td,th{text-align:left;padding:.5rem;border-bottom:1px solid #ccc}"
             "h3{overflow-wrap:anywhere}section{margin:2rem 0}td{overflow-wrap:anywhere}</style>"
             "<h1>LaserBench Workload Advisor — unranked</h1><p>System-level evidence for exact tested workloads only.</p>"
-            "<h2>Coverage</h2>"+coverage+"<h2>Measured workload comparisons</h2>"+
+            "<h2>Coverage</h2>"+coverage+"<h2>Excluded points</h2>"+excluded+
+            "<h2>Local backend comparisons</h2>"+("".join(backend_sections) or "<p>No comparable backend alternatives.</p>")+
+            "<h2>Measured workload comparisons</h2>"+
             ("".join(sections) or "<p>No eligible complete points.</p>")+
             "<h2>Limitations</h2><ul>"+"".join("<li>"+e(v)+"</li>" for v in report["limitations"])+"</ul></html>")
 
