@@ -27,7 +27,7 @@ jobs:
           $conda = Join-Path $env:CONDA "Scripts\conda.exe"
           if (!(Test-Path $conda)) { throw "Preinstalled conda missing" }
           $prefix = Join-Path $env:RUNNER_TEMP "laserbench-blas"
-          & $conda create --yes --prefix $prefix --override-channels -c conda-forge python=3.12.11 numpy=2.2.6 scipy=1.15.2 psutil=7.0.0 threadpoolctl=3.6.0 pip "libblas=*=*$env:LASERBENCH_EXPECT_BLAS"
+          & $conda create --yes --prefix $prefix --override-channels -c conda-forge python=3.12.11 numpy=2.2.6 scipy=1.15.2 psutil=7.0.0 threadpoolctl=3.7.0 pip "libblas=*=*$env:LASERBENCH_EXPECT_BLAS"
           if ($LASTEXITCODE -ne 0) { throw "Conda solve or setup failed" }
           & $conda run --prefix $prefix python -m pip check
           if ($LASTEXITCODE -ne 0) { throw "Dependency check failed" }
