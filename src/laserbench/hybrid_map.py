@@ -122,7 +122,7 @@ def rate(case,row,pt,seconds,journal):
         with Path(journal).open(encoding="utf-8") as f:
             for line in f:
                 b=json.loads(line)
-                if (batches>=MAX_BATCHES or b.get("first_job")!=count
+                if (not isinstance(b,dict) or batches>=MAX_BATCHES or b.get("first_job")!=count
                         or not positive(b.get("elapsed_s")) or not isinstance(b.get("jobs"),list)
                         or len(b["jobs"])!=p or not all(valid_job(case,j,t) for j in b["jobs"])):
                     return None
@@ -226,7 +226,7 @@ def characterize(output,*,tiers=2,kinds=KINDS,budget_s=1800,trial_timeout_s=60,
                 "Aggregate memory estimate includes 384 MiB headroom per worker, not a peak-RSS guarantee.",
                 "Grid samples process-only, thread-only and mixed settings; no global optimum.",
                 "Three confirmation trials; practical choice minimizes requested P×T then P then T within 95% of best confirmed rate.",
-                "Unverified or clamped thread requests are not substituted; known mismatch may leave a partial grid.",
+                "Requested counts are not verified active concurrency; known clamped counts are not substituted and may leave a partial grid.",
                 "No ranking, uploads, dependency or system changes."]}
     start=clock()
     deadline=start+budget_s
