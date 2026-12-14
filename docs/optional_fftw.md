@@ -72,7 +72,9 @@ are independently requested to use one thread. CPU equivalents are
 observations, not exact active-thread counts. Every setting needs two
 valid launches with matching input, binary and runtime identity. FFTW
 extension hash, pyFFTW version, FFTW version and planning policy are
-retained. Different shapes have different work and are not scored together.
+retained. Some Windows wheels expose an empty FFTW version string;
+record null (unobserved), retaining the exact wrapper pin and extension hash.
+No FFTW version is inferred from the wheel name. Different shapes have different work and are not scored together.
 
 The optional CI explicitly installs the pinned wheel on three OS families
 and exercises all small shapes with one and two requested FFTW threads.
