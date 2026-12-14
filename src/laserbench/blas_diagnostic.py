@@ -13,7 +13,7 @@ from .workload_guidance import choose
 FAMILIES = ("openblas", "mkl", "accelerate")
 MACHINE_FIELDS = ("system", "release", "architecture", "cpu_model", "logical_cpus",
                   "physical_cpus", "ram_bytes", "wsl", "python")
-PACKAGE_FIELDS = ("numpy", "scipy", "threadpoolctl", "psutil", "laserbench")
+PACKAGE_FIELDS = ("numpy", "scipy", "threadpoolctl", "psutil")
 
 
 def backend_evidence(raw, expected):
@@ -169,6 +169,8 @@ def compare(left, right):
             raise ValueError("package version mismatch: "+key)
     if a["cpu_scope"]!=b["cpu_scope"] or a["initial_grid"]!=b["initial_grid"]:
         raise ValueError("CPU scope or initial grid mismatch")
+    if a["provenance"].get("runtime_profile","uv-default")!=b["provenance"].get("runtime_profile","uv-default"):
+        raise ValueError("runtime profile mismatch")
     if a["provenance"]["commit"]!=b["provenance"]["commit"]:
         raise ValueError("source commit mismatch")
     if [p["case"] for p in a["points"]]!=[p["case"] for p in b["points"]]:
