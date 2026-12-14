@@ -26,7 +26,11 @@ by scripts/build_macos_tools.sh and its independently recorded digest:
 
 The Windows package reuses the participant's pinned official MinGit and
 uv downloads, checks the archive hashes before extraction and does not
-redistribute their binaries. The macOS package reuses the attestation-
+redistribute their binaries. The Windows launcher starts inbox Windows
+PowerShell using its own standard module directory (within the launcher's
+local environment), so inherited PowerShell 7 module paths cannot hide the
+SHA-256 or archive cmdlets. No execution-policy or system setting change.
+The macOS package reuses the attestation-
 verified native uv and separately hash-pinned pure Python Git adapter
 wheels and notices. No native Git fallback, global package installation,
 administrator privileges, OS trust changes or security bypass. A trusted
