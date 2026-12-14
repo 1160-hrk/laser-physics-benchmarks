@@ -81,7 +81,7 @@ def participant_panel(rows, key, label):
 
 
 def render_participant(board, stamp):
-    """Reuse legacy dashboard styling; consume only the v3 ranking indices."""
+    """Reuse legacy dashboard styling; consume the validated participant ranking indices."""
     rows = board["entries"]
     options = metric_options(board)
     categories = "".join(participant_panel(rows,key,label) for key,label in
@@ -103,7 +103,7 @@ def render_participant(board, stamp):
             '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'">'
             '<title>LaserBench participant ranking</title><style>'+STYLE+
             '.secondary .panel{margin:10px 0;padding:12px}.secondary .category-row{font-size:13px}'
-            '</style></head><body><main><header><div class="eyebrow">LaserBench · Participant v3</div>'
+            '</style></head><body><main><header><div class="eyebrow">LaserBench · Participant series</div>'
             '<h1>Machine rankings</h1><p class="context"><strong>'+e(len(rows))+
             ' entries</strong> · Reference: <strong>'+e(board["reference_alias"])+
             ' = 1,000</strong> · Higher is faster</p><p class="context">Snapshot retrieved '+e(stamp)+
