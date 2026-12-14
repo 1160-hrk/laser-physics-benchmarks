@@ -1,0 +1,81 @@
+name: Diagnostic distribution candidates
+on:
+  pull_request:
+    paths:
+      - 'scripts/diagnostic_launcher.py'
+      - 'scripts/build_diagnostic_distribution.py'
+      - 'tests/test_diagnostic_distribution.py'
+      - '.github/workflows/diagnostic-distribution.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  attestations: read
+jobs:
+  build:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: windows-x64
+          - os: macos-15
+            target: macos-arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    env:
+      SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+      SOURCE_REPOSITORY: https://github.com/${{ github.repository }}.git
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE_COMMIT }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.13"
+      - name: Build Windows package
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP "diagnostic-artifacts"
+          New-Item -ItemType Directory -Path $out | Out-Null
+          $zip = Join-Path $out "LaserBench-Diagnostics-windows-x64.zip"
+          uv run --locked --python 3.12 python scripts/build_diagnostic_distribution.py --target $env:TARGET --repository $env:SOURCE_REPOSITORY --commit $env:SOURCE_COMMIT --output $zip
+          if ($LASTEXITCODE -ne 0) { throw "Windows package build failed" }
+          $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  LaserBench-Diagnostics-windows-x64.zip" | Set-Content -Encoding utf8 (Join-Path $out "SHA256SUMS.txt")
+          $extract = Join-Path $env:RUNNER_TEMP "extracted diagnostic package"
+          Expand-Archive -LiteralPath $zip -DestinationPath $extract
+          $launcher = Join-Path $extract "LaserBench Diagnostics\Start Diagnostics.cmd"
+          & $launcher --setup-only
+          if ($LASTEXITCODE -ne 0) { throw "Extracted Windows setup failed" }
+      - name: Build macOS package
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/diagnostic-artifacts"
+          mkdir "$out"
+          tools="$RUNNER_TEMP/diagnostic-tools.zip"
+          bash scripts/build_macos_tools.sh "$tools"
+          digest=$(shasum -a 256 "$tools" | awk '{print $1}')
+          zip="$out/LaserBench-Diagnostics-macos-arm64.zip"
+          uv run --locked --python 3.12 python scripts/build_diagnostic_distribution.py --target "$TARGET" --repository "$SOURCE_REPOSITORY" --commit "$SOURCE_COMMIT" --tools-zip "$tools" --tools-sha256 "$digest" --output "$zip"
+          (cd "$out" && shasum -a 256 LaserBench-Diagnostics-macos-arm64.zip > SHA256SUMS.txt)
+          extract="$RUNNER_TEMP/extracted diagnostic package"
+          ditto -x -k "$zip" "$extract"
+          "$extract/LaserBench Diagnostics/Start Diagnostics.command" --setup-only
+      - uses: actions/upload-artifact@v4
+        with:
+          name: diagnostics-${{ matrix.target }}
+          path: ${{ runner.temp }}/diagnostic-artifacts/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
