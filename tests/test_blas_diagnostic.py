@@ -64,7 +64,11 @@ class BlasDiagnosticTests(unittest.TestCase):
                            str(count[0]) if drift else "1")
         return characterize_blas(root,family=family,provenance={"commit":"a"*40},
             tiers=1,execute=execute,
-            environment=lambda:{"physical_cpus":2,"packages":{"numpy":"2.2.6"}},
+            environment=lambda:{"system":"fixture","release":"1","architecture":"fixture",
+                "cpu_model":"fixture","logical_cpus":2,"physical_cpus":2,"ram_bytes":2**30,
+                "wsl":False,"python":"3.12.11","packages":{"numpy":"2.2.6",
+                "scipy":"1.15.3","threadpoolctl":"3.6.0","psutil":"7.0.0",
+                "laserbench":"0.1.0.dev10"}},
             scope=lambda:{},available=lambda:2)
 
     def test_compare_matching_and_reject_tamper(self):
