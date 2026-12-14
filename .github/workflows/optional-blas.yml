@@ -1,0 +1,42 @@
+name: Optional BLAS environments
+on:
+  pull_request:
+    paths:
+      - 'src/laserbench/blas_diagnostic.py'
+      - 'scripts/characterize_blas.py'
+      - 'tests/test_blas_diagnostic.py'
+      - '.github/workflows/optional-blas.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows-blas:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        family: [openblas, mkl]
+    env:
+      LASERBENCH_EXPECT_BLAS: ${{ matrix.family }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create separate conda-forge environment
+        shell: pwsh
+        run: |
+          $conda = Join-Path $env:CONDA "Scripts\conda.exe"
+          if (!(Test-Path $conda)) { throw "Preinstalled conda missing" }
+          $prefix = Join-Path $env:RUNNER_TEMP "laserbench-blas"
+          & $conda create --yes --prefix $prefix --override-channels -c conda-forge python=3.12.11 numpy=2.2.6 scipy=1.15.3 psutil=7.0.0 threadpoolctl=3.6.0 pip "libblas=*=*$env:LASERBENCH_EXPECT_BLAS"
+          if ($LASTEXITCODE -ne 0) { throw "Conda solve or setup failed" }
+          & $conda run --prefix $prefix python -m pip install --no-deps -e .
+          if ($LASTEXITCODE -ne 0) { throw "Editable install failed" }
+          & $conda run --prefix $prefix python -m pip check
+          if ($LASTEXITCODE -ne 0) { throw "Dependency check failed" }
+      - name: Validate actual backend and numerical workloads
+        shell: pwsh
+        run: |
+          $conda = Join-Path $env:CONDA "Scripts\conda.exe"
+          $prefix = Join-Path $env:RUNNER_TEMP "laserbench-blas"
+          & $conda run --prefix $prefix python -m unittest discover -s tests -p test_blas_diagnostic.py -v
+          if ($LASTEXITCODE -ne 0) { throw "Backend diagnostic failed" }
