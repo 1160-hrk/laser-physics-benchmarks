@@ -36,7 +36,9 @@ if not "%PROCESSOR_ARCHITECTURE%"=="AMD64" goto unsupported
 if /I "%PROCESSOR_ARCHITEW6432%"=="ARM64" goto unsupported
 if not exist "%ROOT%diagnostic-config.json" goto missing
 if not exist "%ROOT%diagnostic_launcher.py" goto missing
-powershell.exe -NoProfile -NonInteractive -Command "''' + tool_setup() + r'''"
+rem Use inbox Windows PowerShell modules, not the calling PowerShell 7 module path.
+set "PSModulePath=%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules"
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command "''' + tool_setup() + r'''"
 if errorlevel 1 goto failed
 set "UV=%ROOT%tools\uv\uv.exe"
 if not exist "%UV%" goto missing
