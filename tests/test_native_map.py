@@ -49,7 +49,7 @@ class NativeMapTests(unittest.TestCase):
 
     def test_no_recommendation_on_incomplete_or_drift(self):
         for drift in (False,True):
-            env = iter([{"physical_cpus":2},{"physical_cpus":2,"changed":drift}])
+            env = iter([{"physical_cpus":2},{"physical_cpus":2,"changed":True} if drift else {"physical_cpus":2}])
             def execute(c, *, threads, **kwargs):
                 return fixture(c,threads,invalid=(not drift and threads==2))
             with tempfile.TemporaryDirectory() as tmp:
