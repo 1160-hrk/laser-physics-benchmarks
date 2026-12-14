@@ -14,7 +14,12 @@ environment. Use the same exact measurement commit for both OS packages,
 retained on an accessible public repository branch. The bootstrap is
 taken from that commit, not uncommitted working files. Source is cloned
 on first use and the exact commit and committed uv.lock bytes are checked
-before the existing clean-checkout/package preflight. The bootstrap
+before the existing clean-checkout/package preflight. The measurement
+runtime explicitly requests managed CPython 3.12.16 on both OS targets;
+otherwise an existing local 3.12 patch version can prevent cross-system
+comparison in the strict Advisor grouping. The initial stdlib bootstrap
+and Git adapter do not time workloads and may use another 3.12 patch.
+The base participant dependency lock is unchanged. The bootstrap
 does not delete an existing modified checkout or stale run lock.
 
     uv run --locked --python 3.12 python scripts/build_diagnostic_distribution.py --target windows-x64 --repository PUBLIC_HTTPS_GIT_URL --commit REVIEWED_FULL_COMMIT --output LaserBench-Diagnostics-windows-x64.zip
