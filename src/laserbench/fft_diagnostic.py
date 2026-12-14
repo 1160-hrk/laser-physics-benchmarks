@@ -29,7 +29,9 @@ PLAN = (
     ("large-batch", (64,16384), (-1,), 4),
     ("large-2d", (1024,1024), (-2,-1), 4),
 )
-BACKENDS = ("scipy", "numpy")
+BACKENDS = ("scipy", "numpy", "fftw")
+FFTW_PIN = "0.15.1"
+FFTW_POLICY = "estimate-warm-interface-cache-v1"
 TOL = 1e-10
 REPEATS = 3
 LAUNCHES = 2
@@ -46,8 +48,8 @@ def spec(name):
 
 def binary_digest(backend):
     # No path or compiler command line is exported.
-    modname = ("scipy.fft._pocketfft.pypocketfft" if backend == "scipy"
-               else "numpy.fft._pocketfft_umath")
+    modname = {"scipy":"scipy.fft._pocketfft.pypocketfft",
+               "numpy":"numpy.fft._pocketfft_umath", "fftw":"pyfftw.pyfftw"}[backend]
     try:
         module = importlib.import_module(modname)
         with Path(module.__file__).open("rb") as f:
@@ -88,7 +90,7 @@ def validate(x, f, y, axes):
 
 def worker(name, backend, workers):
     if backend not in BACKENDS or (backend=="numpy" and workers is not None) or (
-            backend=="scipy" and (type(workers) is not int or workers<1)):
+            backend in ("scipy","fftw") and (type(workers) is not int or workers<1)):
         raise ValueError("invalid FFT backend or worker request")
     p = spec(name)
     import numpy as np
@@ -102,10 +104,25 @@ def worker(name, backend, workers):
     x = rng.standard_normal(p["shape"]) + 1j*rng.standard_normal(p["shape"])
     digest = hashlib.sha256(x.astype("<c16",copy=False).tobytes()).hexdigest()
     fft = scipy_fft if backend=="scipy" else np.fft
+    extra = {}
     axes = tuple(p["axes"])
     kwargs = {"norm":p["norm"]}
     if backend=="scipy":
         kwargs["workers"] = workers
+    if backend=="fftw":
+        try:
+            import pyfftw
+            from pyfftw.interfaces import numpy_fft, cache
+        except ImportError:
+            return {"status":"skipped","reason":"optional_pyfftw_unavailable"}
+        if pyfftw.__version__ != FFTW_PIN:
+            return {"status":"skipped","reason":"optional_pyfftw_version_mismatch"}
+        fft = numpy_fft
+        cache.enable()
+        cache.set_keepalive_time(3600)
+        kwargs.update(threads=workers, planner_effort="FFTW_ESTIMATE", overwrite_input=False)
+        extra = {"pyfftw":pyfftw.__version__, "fftw_version":str(pyfftw.fftw_version).strip() or None,
+                 "fftw_policy":FFTW_POLICY}
     if len(axes)==2:
         forward, inverse = fft.fft2, fft.ifft2
         kwargs["axes"] = axes
@@ -130,7 +147,12 @@ def worker(name, backend, workers):
             if rep:
                 wall.append((t1-t0)/1e9)
                 cpu.append((c1-c0)/1e9)
-    return {"status":"passed","spec":p,"backend":backend,"workers":workers,
+            else:
+                first_block_s = (t1-t0)/1e9
+    if backend=="fftw":
+        cache.disable()
+    return {**extra,"status":"passed","spec":p,"backend":backend,"workers":workers,
+            "first_block_s":first_block_s,
             "input_sha256":digest,"binary_sha256":binary_digest(backend),
             "numpy":np.__version__,"scipy":scipy.__version__,
             "wall_block_s":wall,"cpu_block_s":cpu,"checks":checks,
@@ -147,6 +169,9 @@ def execute(name, backend, workers, timeout):
     env = dict(os.environ)
     env.update({k:"1" for k in THREAD_VARS})
     env.update(OMP_DYNAMIC="FALSE", MKL_DYNAMIC="FALSE")
+    if backend=="fftw":
+        # FFTW may use OpenMP; BLAS remains separately restricted to one.
+        env["OMP_NUM_THREADS"] = str(workers)
     cmd = [sys.executable,"-m","laserbench.fft_diagnostic","--worker",name,
            "--backend",backend]
     if workers is not None:
@@ -170,6 +195,16 @@ def valid(raw, name, backend, workers):
     if (raw.get("status")!="passed" or raw.get("spec")!=spec(name)
             or raw.get("backend")!=backend or raw.get("workers")!=workers):
         return False
+    if backend=="fftw":
+        digest = raw.get("binary_sha256")
+        if (raw.get("pyfftw")!=FFTW_PIN or raw.get("fftw_policy")!=FFTW_POLICY
+                or "fftw_version" not in raw
+                or (raw["fftw_version"] is not None and
+                    (not isinstance(raw["fftw_version"],str) or not raw["fftw_version"]))
+                or not isinstance(digest,str) or len(digest)!=64
+                or any(c not in "0123456789abcdef" for c in digest)
+                or not positive(raw.get("first_block_s"))):
+            return False
     wall,cpu,checks = (raw.get(k) for k in ("wall_block_s","cpu_block_s","checks"))
     digest = raw.get("input_sha256")
     return (isinstance(digest,str) and len(digest)==64 and
@@ -187,7 +222,8 @@ def valid(raw, name, backend, workers):
 def summarize(records, name, backend, workers):
     if len(records)!=LAUNCHES or not all(valid(r,name,backend,workers) for r in records):
         return None
-    if len({(r["input_sha256"],r.get("binary_sha256"),r.get("numpy"),r.get("scipy"))
+    if len({(r["input_sha256"],r.get("binary_sha256"),r.get("numpy"),r.get("scipy"),
+             r.get("pyfftw"),r.get("fftw_version"),r.get("fftw_policy"))
             for r in records})!=1:
         return None
     iterations = spec(name)["iterations"]
@@ -199,7 +235,10 @@ def summarize(records, name, backend, workers):
             "min_block_s":min(v for r in records for v in r["wall_block_s"]),
             "input_sha256":records[0]["input_sha256"],
             "binary_sha256":records[0].get("binary_sha256"),
-            "numpy":records[0].get("numpy"),"scipy":records[0].get("scipy")}
+            "numpy":records[0].get("numpy"),"scipy":records[0].get("scipy"),
+            "pyfftw":records[0].get("pyfftw"),"fftw_version":records[0].get("fftw_version"),
+            "fftw_policy":records[0].get("fftw_policy"),
+            "first_blocks_s":[r.get("first_block_s") for r in records]}
 
 
 def render(report):
@@ -228,7 +267,9 @@ def render(report):
             " · "+e(report["environment"].get("cpu_model"))+"</p>"
             "<p>Median of six timed blocks (two fresh processes), divided by round trips per block. "
             "Speedup uses SciPy workers=1 for the identical shape and input. NumPy has no explicit worker request. "
-            "CPU time / wall time is not a verified active thread count.</p>"
+            "CPU time / wall time is not a verified active thread count. "
+            "Optional FFTW uses FFTW_ESTIMATE with the interface cache enabled before the untimed warmup; "
+            "cache hits are not verified. First block times are retained separately in JSON.</p>"
             "<table><tr><th>Shape</th><th>Dimensions</th><th>Backend API</th><th>Workers</th>"
             "<th>Coverage</th><th>Seconds / round trip</th><th>Speedup</th><th>CPU equivalent</th></tr>"+
             "".join(rows)+"</table><p>Short timing blocks may have coarse CPU-time resolution. "
@@ -236,18 +277,23 @@ def render(report):
 
 
 def diagnose(output, *, budget_s=300, worker_timeout_s=45, tiers=2, provenance=None,
+             include_fftw=False,
              run=execute, environment=metadata, scope=describe_cpu_scope,
              available=cpu_limit, clock=perf_counter):
     if (type(budget_s) is not int or not 30<=budget_s<=3600 or
             type(worker_timeout_s) is not int or not 1<=worker_timeout_s<=300 or
-            type(tiers) is not int or tiers not in (1,2)):
+            type(tiers) is not int or tiers not in (1,2) or type(include_fftw) is not bool):
         raise ValueError("invalid FFT diagnostic plan")
     env = environment()
     counts = grid(available(),env.get("physical_cpus"))
     settings = [("scipy",1),("numpy",None)]+[("scipy",n) for n in counts if n!=1]
+    if include_fftw:
+        # Interleave the same explicit counts, not a backend-specific optimum.
+        settings = [("numpy",None)] + [(b,n) for n in counts for b in ("scipy","fftw")]
     root = Path(output)
     root.mkdir(parents=True,exist_ok=False)
-    report = {"kind":"fft-shape-diagnostic","revision":1,"scored":False,
+    report = {"kind":"fft-shape-diagnostic","revision":2 if include_fftw else 1,"scored":False,
+              "optional_fftw":include_fftw,
               "environment":env,"cpu_scope":scope(),"provenance":provenance,
               "budget_s":budget_s,"worker_timeout_s":worker_timeout_s,
               "state":"running","points":[{"spec":spec(p[0]),"common_input":False,
@@ -290,8 +336,9 @@ def diagnose(output, *, budget_s=300, worker_timeout_s=45, tiers=2, provenance=N
             summaries = [s["summary"] for s in p["settings"] if s["summary"]]
             versions = {(s["numpy"],s["scipy"]) for s in summaries}
             p["consistent_builds"] = (len(versions)==1 and all(
-                len({s["summary"]["binary_sha256"] for s in p["settings"]
-                     if s["backend"]==b and s["summary"]})<=1 for b in BACKENDS))
+                len({(s["summary"]["binary_sha256"],s["summary"]["pyfftw"],
+                      s["summary"]["fftw_version"],s["summary"]["fftw_policy"])
+                     for s in p["settings"] if s["backend"]==b and s["summary"]})<=1 for b in BACKENDS))
             checkpoint()
         report["environment_after"] = environment()
         report["environment_unchanged"] = report["environment_after"]==env

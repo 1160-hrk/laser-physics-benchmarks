@@ -1,0 +1,9 @@
+# Optional diagnostic only; install into a separate locked Python 3.12 environment.
+# PyPI 0.15.1 release: https://pypi.org/project/pyFFTW/0.15.1/#files
+# CPython 3.12 wheels: Windows x64, macOS arm64/x64, Linux x64/aarch64.
+pyfftw==0.15.1 \
+    --hash=sha256:74fe153d6bec682cd85b5601df09cb84ce6e3cc901172a3ce86da7544e457e4c \
+    --hash=sha256:2156d7bc72a2e2a1c747767909b1a7ba2bcfde14a51fca3171d7c1f8de6c2f02 \
+    --hash=sha256:074926b5fa6a2193771cb4dc5beaa52ea1d629dc40da363d7de7918df5f3e951 \
+    --hash=sha256:900d79c7fa1b27b58ec4240f7cb6d512492a9db9bc8cbd18076ed28c84a63b62 \
+    --hash=sha256:313340683d5e99b0a36e45b8c2bd92cd86dfbb18917a62e89890927a66bed9e9
