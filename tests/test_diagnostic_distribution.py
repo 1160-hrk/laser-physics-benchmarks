@@ -48,6 +48,8 @@ class DistributionTests(unittest.TestCase):
                 self.assertEqual(len(z.namelist()),6)
                 script=z.read(dist.PREFIX+"Start Diagnostics.cmd")
                 self.assertIn(b"Get-FileHash",script)
+                self.assertIn(b'set "PSModulePath=%SystemRoot%\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\Modules"',script)
+                self.assertIn(b'"%SystemRoot%\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe"',script)
                 self.assertIn(b"run --no-project --managed-python",script)
                 self.assertIn(b"\r\n",script)
                 self.assertNotIn(b"ExecutionPolicy",script)
