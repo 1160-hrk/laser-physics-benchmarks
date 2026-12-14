@@ -1,5 +1,6 @@
 """Local unranked BLAS environment comparison on existing native size cases."""
 import json
+from html import escape
 from pathlib import Path
 from statistics import median
 
@@ -72,8 +73,8 @@ def characterize_blas(output, *, family, provenance, execute=run_case, **kwargs)
     output = Path(output)
     report = native_map.characterize(output,cases=("NM01","NM02"),
                 provenance=provenance,execute=guarded,**kwargs)
-    # Reconstruct each recommendation from its three independent raw samples.
-    # Also require one backend identity across the whole run.
+    # Require a consistent observed backend identity across the whole run.
+    # The comparison reader separately reconstructs confirmed medians.
     identities = set()
     for point in report["points"]:
         for t in point["trials"]:
@@ -101,7 +102,11 @@ def characterize_blas(output, *, family, provenance, execute=run_case, **kwargs)
     # The original numerical worker records are retained unchanged except
     # for the explicitly labelled backend eligibility fields.
     save_json(report,output/"native-map.json")
-    (output/"native-map.html").write_text(native_map.render(report),encoding="utf-8")
+    page = native_map.render(report).replace("Native size map — unranked",
+        "BLAS environment map — "+escape(family)+" — unranked").replace(
+        "NM04 combines 1D and 2D FFT round trips.",
+        "Backend evidence: "+escape(identity["grade"] if identity else "unavailable")+".")
+    (output/"native-map.html").write_text(page,encoding="utf-8")
     return report
 
 
@@ -155,10 +160,12 @@ def compare(left, right):
             raise ValueError("ineligible or incomplete environment evidence")
     a,b = reports
     for key in MACHINE_FIELDS:
-        if a["environment"].get(key)!=b["environment"].get(key):
+        if (key not in a["environment"] or key not in b["environment"]
+                or a["environment"].get(key)!=b["environment"].get(key)):
             raise ValueError("machine metadata mismatch: "+key)
     for key in PACKAGE_FIELDS:
-        if a["environment"]["packages"].get(key)!=b["environment"]["packages"].get(key):
+        if (not a["environment"]["packages"].get(key)
+                or a["environment"]["packages"].get(key)!=b["environment"]["packages"].get(key)):
             raise ValueError("package version mismatch: "+key)
     if a["cpu_scope"]!=b["cpu_scope"] or a["initial_grid"]!=b["initial_grid"]:
         raise ValueError("CPU scope or initial grid mismatch")
