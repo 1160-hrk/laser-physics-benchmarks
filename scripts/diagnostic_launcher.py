@@ -15,6 +15,7 @@ import webbrowser
 
 HEX40=re.compile(r"[0-9a-f]{40}")
 HEX64=re.compile(r"[0-9a-f]{64}")
+PYTHON_PIN="3.12.16"
 ALIAS=re.compile(r"[A-Za-z0-9][A-Za-z0-9 _.-]{0,63}")
 
 
@@ -26,10 +27,11 @@ def require(ok,message):
 def config(path):
     data=json.loads(Path(path).read_text(encoding="utf-8"))
     require(isinstance(data,dict) and set(data)=={
-        "schema_version","protocol","target","repository","measurement_commit","lock_sha256"},
+        "schema_version","protocol","target","repository","measurement_commit","lock_sha256","python_version"},
         "unexpected diagnostic configuration fields")
     require(type(data["schema_version"]) is int and data["schema_version"]==1
             and data["protocol"]=="integrated-diagnostics-v1","unsupported diagnostic protocol")
+    require(data["python_version"]==PYTHON_PIN,"unsupported diagnostic Python pin")
     require(data["target"] in ("windows-x64","macos-arm64"),"unsupported platform")
     require(isinstance(data["measurement_commit"],str) and HEX40.fullmatch(data["measurement_commit"])
             and isinstance(data["lock_sha256"],str) and HEX64.fullmatch(data["lock_sha256"]),
@@ -77,7 +79,7 @@ def prepare(cfg,root,uv,*,execute=run):
     lock=git("show",cfg["measurement_commit"]+":uv.lock")
     require(lock==(checkout/"uv.lock").read_bytes() and sha256(lock).hexdigest()==cfg["lock_sha256"],
             "dependency lock differs from reviewed lock")
-    execute([str(uv),"--no-config","run","--locked","--managed-python","--python","3.12",
+    execute([str(uv),"--no-config","run","--locked","--managed-python","--python",cfg["python_version"],
              "python","scripts/first_run.py","--setup-only"],checkout)
     return checkout
 
@@ -111,7 +113,7 @@ def workflow(cfg,root,uv,*,ask=input,execute=run,opener=webbrowser.open,setup_on
             return 0
         stamp=datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")
         output=root/"runs"/(stamp+"-"+uuid.uuid4().hex[:8])
-        args=[str(uv),"--no-config","run","--locked","--managed-python","--python","3.12",
+        args=[str(uv),"--no-config","run","--locked","--managed-python","--python",cfg["python_version"],
               "python","-u","scripts/run_diagnostics.py","--commit",cfg["measurement_commit"],
               "--alias",alias,"--profile",profile,"--output-dir",str(output)]
         try:
