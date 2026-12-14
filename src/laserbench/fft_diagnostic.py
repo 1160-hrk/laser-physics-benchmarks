@@ -121,7 +121,7 @@ def worker(name, backend, workers):
         cache.enable()
         cache.set_keepalive_time(3600)
         kwargs.update(threads=workers, planner_effort="FFTW_ESTIMATE", overwrite_input=False)
-        extra = {"pyfftw":pyfftw.__version__, "fftw_version":str(pyfftw.fftw_version),
+        extra = {"pyfftw":pyfftw.__version__, "fftw_version":str(pyfftw.fftw_version).strip() or None,
                  "fftw_policy":FFTW_POLICY}
     if len(axes)==2:
         forward, inverse = fft.fft2, fft.ifft2
@@ -198,7 +198,9 @@ def valid(raw, name, backend, workers):
     if backend=="fftw":
         digest = raw.get("binary_sha256")
         if (raw.get("pyfftw")!=FFTW_PIN or raw.get("fftw_policy")!=FFTW_POLICY
-                or not isinstance(raw.get("fftw_version"),str) or not raw["fftw_version"]
+                or "fftw_version" not in raw
+                or (raw["fftw_version"] is not None and
+                    (not isinstance(raw["fftw_version"],str) or not raw["fftw_version"]))
                 or not isinstance(digest,str) or len(digest)!=64
                 or any(c not in "0123456789abcdef" for c in digest)
                 or not positive(raw.get("first_block_s"))):
