@@ -34,6 +34,8 @@ class ParticipantDashboardTests(unittest.TestCase):
         before=deepcopy(board)
         page=render_snapshot(board,"Fixture timestamp")
         self.assertEqual(board,before)
+        self.assertIn('class="eyebrow">LaserBench · Participant series</div>',page)
+        self.assertNotIn("Participant v3",page)
         self.assertIn('class="panel primary"><h2>Overall performance',page)
         self.assertIn('class="secondary"><h2>Category rankings',page)
         primary=page.split('Overall performance</h2>',1)[1].split('Category rankings</h2>',1)[0]
