@@ -93,6 +93,7 @@ def worker(name, backend, workers):
     p = spec(name)
     import numpy as np
     import scipy
+    from scipy import fft as scipy_fft
     import psutil
     from threadpoolctl import threadpool_limits
     if p["estimated_bytes"] > psutil.virtual_memory().available//2:
@@ -100,7 +101,7 @@ def worker(name, backend, workers):
     rng = np.random.Generator(np.random.PCG64(p["seed"]))
     x = rng.standard_normal(p["shape"]) + 1j*rng.standard_normal(p["shape"])
     digest = hashlib.sha256(x.astype("<c16",copy=False).tobytes()).hexdigest()
-    fft = scipy.fft if backend=="scipy" else np.fft
+    fft = scipy_fft if backend=="scipy" else np.fft
     axes = tuple(p["axes"])
     kwargs = {"norm":p["norm"]}
     if backend=="scipy":
@@ -197,7 +198,8 @@ def summarize(records, name, backend, workers):
             "median_cpu_equivalent":median(equivalents),
             "min_block_s":min(v for r in records for v in r["wall_block_s"]),
             "input_sha256":records[0]["input_sha256"],
-            "binary_sha256":records[0].get("binary_sha256")}
+            "binary_sha256":records[0].get("binary_sha256"),
+            "numpy":records[0].get("numpy"),"scipy":records[0].get("scipy")}
 
 
 def render(report):
@@ -211,7 +213,7 @@ def render(report):
         for r in point["settings"]:
             s = r["summary"]
             t = s["median_roundtrip_s"] if s else None
-            ratio = base["median_roundtrip_s"]/t if base and s and point.get("common_input") and report.get("environment_unchanged") else None
+            ratio = base["median_roundtrip_s"]/t if base and s and point.get("common_input") and point.get("consistent_builds") and report.get("environment_unchanged") else None
             rows.append("<tr>"+"".join("<td>"+e(v)+"</td>" for v in (
                 point["spec"]["name"],point["spec"]["shape"],r["backend"],
                 r["workers"] if r["workers"] is not None else "API default",
@@ -285,11 +287,16 @@ def diagnose(output, *, budget_s=300, worker_timeout_s=45, tiers=2, provenance=N
                     checkpoint()
             digests = {s["summary"]["input_sha256"] for s in p["settings"] if s["summary"]}
             p["common_input"] = len(digests)==1
+            summaries = [s["summary"] for s in p["settings"] if s["summary"]]
+            versions = {(s["numpy"],s["scipy"]) for s in summaries}
+            p["consistent_builds"] = (len(versions)==1 and all(
+                len({s["summary"]["binary_sha256"] for s in p["settings"]
+                     if s["backend"]==b and s["summary"]})<=1 for b in BACKENDS))
             checkpoint()
         report["environment_after"] = environment()
         report["environment_unchanged"] = report["environment_after"]==env
         report["state"] = ("completed" if report["environment_unchanged"] and
-                           all(p["common_input"] and all(s["summary"] for s in p["settings"])
+                           all(p["common_input"] and p.get("consistent_builds") and all(s["summary"] for s in p["settings"])
                                for p in report["points"]) else "partial")
     except KeyboardInterrupt:
         report["state"] = "interrupted"
