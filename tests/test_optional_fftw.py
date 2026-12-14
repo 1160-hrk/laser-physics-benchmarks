@@ -34,6 +34,8 @@ class OptionalFFTWTests(unittest.TestCase):
         a=fixture("small-1d","fftw",2)
         b=fixture("small-1d","fftw",2)
         self.assertTrue(valid(a,"small-1d","fftw",2))
+        self.assertTrue(valid({**a,"fftw_version":None},"small-1d","fftw",2))
+        self.assertFalse(valid({**a,"fftw_version":""},"small-1d","fftw",2))
         self.assertIsNotNone(summarize([a,b],"small-1d","fftw",2))
         b["fftw_version"]="different"
         self.assertIsNone(summarize([a,b],"small-1d","fftw",2))
