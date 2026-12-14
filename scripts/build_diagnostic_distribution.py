@@ -12,6 +12,7 @@ from build_lab_distribution import (ROOT, MAX_ARCHIVE, MACOS_ADAPTER_FILES,
     checked_members, copy_members, add_bytes)
 from build_windows_pilot import TOOLS, tool_setup
 from laserbench.comparison import require
+from diagnostic_launcher import PYTHON_PIN
 
 TARGETS=("windows-x64","macos-arm64")
 PREFIX="LaserBench Diagnostics/"
@@ -115,7 +116,7 @@ def build(target,repository,commit,output,*,tools_zip=None,tools_sha256=None,
     source={p:read_source(root,commit,p) for p in SOURCE}
     require(all(source.values()),"incomplete committed diagnostic source")
     cfg={"schema_version":1,"protocol":"integrated-diagnostics-v1","target":target,
-         "repository":repository,"measurement_commit":commit,
+         "repository":repository,"measurement_commit":commit,"python_version":PYTHON_PIN,
          "lock_sha256":sha256(source["uv.lock"]).hexdigest()}
     output=Path(output)
     require(not output.exists(),"output already exists")
