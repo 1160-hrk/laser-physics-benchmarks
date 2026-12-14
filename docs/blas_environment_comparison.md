@@ -16,13 +16,17 @@ or Linux x64, create *separate* conda-forge environments. See
 and [SciPy linear algebra debugging](https://docs.scipy.org/doc/scipy/dev/contributor/debugging_linalg_issues.html).
 Example candidate setup commands (not a solved platform lock):
 
-    conda create -n laserbench-openblas --override-channels -c conda-forge python=3.12.11 numpy=2.2.6 scipy=1.15.3 psutil=7.0.0 threadpoolctl=3.6.0 pip "libblas=*=*openblas"
-    conda create -n laserbench-mkl --override-channels -c conda-forge python=3.12.11 numpy=2.2.6 scipy=1.15.3 psutil=7.0.0 threadpoolctl=3.6.0 pip "libblas=*=*mkl"
+    conda create -n laserbench-openblas --override-channels -c conda-forge python=3.12.11 numpy=2.2.6 scipy=1.15.2 psutil=7.0.0 threadpoolctl=3.6.0 pip "libblas=*=*openblas"
+    conda create -n laserbench-mkl --override-channels -c conda-forge python=3.12.11 numpy=2.2.6 scipy=1.15.2 psutil=7.0.0 threadpoolctl=3.6.0 pip "libblas=*=*mkl"
 
 Choose a common Python patch version if unavailable, and keep all application
 package versions fixed. Do not alter the participant environment. Activate
-each separate environment and install the same clean source checkout with
-`python -m pip install --no-deps -e .` (the project build dependency is pinned).
+each separate environment and run the same clean source checkout through
+`PYTHONPATH` (PowerShell: `$env:PYTHONPATH = (Resolve-Path src).Path`;
+POSIX: `export PYTHONPATH="$PWD/src"`). Do not install the v4 package:
+its SciPy pin is different. The conda-candidate-v1 profile pins SciPy 1.15.2
+because the Windows solve could not find 1.15.3. Both conda environments
+must use the same versions; do not directly compare with the uv-default profile.
 Do not run uv sync in these conda environments. Record `conda list --explicit`
 privately to reproduce a solved environment. The program retains a sanitized
 conda package inventory when present (including package hashes if provided
@@ -45,11 +49,12 @@ this tool.
 Activate the intended environment and run from the exact reviewed clean
 source checkout, with a fresh output directory outside it:
 
-    python scripts/characterize_blas.py measure --commit REVIEWED_FULL_COMMIT --family openblas --output-dir ../blas-openblas --budget 900
-    python scripts/characterize_blas.py measure --commit REVIEWED_FULL_COMMIT --family mkl --output-dir ../blas-mkl --budget 900
+    python scripts/characterize_blas.py measure --runtime-profile conda-candidate-v1 --commit REVIEWED_FULL_COMMIT --family openblas --output-dir ../blas-openblas --budget 900
+    python scripts/characterize_blas.py measure --runtime-profile conda-candidate-v1 --commit REVIEWED_FULL_COMMIT --family mkl --output-dir ../blas-mkl --budget 900
 
 Run the second command only in the separate MKL environment. For the locked
-uv default build use `uv run --locked python scripts/characterize_blas.py ...`.
+uv default build use `uv run --locked python scripts/characterize_blas.py ...`
+with `--runtime-profile uv-default`.
 Add --tiers 1 for a short run. --family accelerate requires NumPy build
 declarations for both BLAS and LAPACK. The family is a testable expectation,
 never inferred from CPU vendor, OS or environment name.
