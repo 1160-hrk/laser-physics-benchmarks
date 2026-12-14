@@ -28,7 +28,7 @@ def source(root,commit,path):
 
 def cfg(target="windows-x64"):
     return {"schema_version":1,"protocol":"integrated-diagnostics-v1","target":target,
-            "repository":REPO,"measurement_commit":COMMIT,
+            "repository":REPO,"measurement_commit":COMMIT,"python_version":launcher.PYTHON_PIN,
             "lock_sha256":sha256(LOCK).hexdigest()}
 
 
@@ -83,7 +83,7 @@ class DistributionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp)/"config.json"
             for data in (cfg(),{**cfg(),"server":"private"},{**cfg(),"repository":"https://user@github.com/a/b.git"},
-                         {**cfg(),"measurement_commit":"main"}):
+                         {**cfg(),"measurement_commit":"main"},{**cfg(),"python_version":"3.12"}):
                 p.write_text(json.dumps(data),encoding="utf-8")
                 if data==cfg():
                     self.assertEqual(launcher.config(p),data)
@@ -131,6 +131,7 @@ class LauncherTests(unittest.TestCase):
             cmd=next(c for c in calls if "scripts/run_diagnostics.py" in c)
             self.assertEqual(cmd[cmd.index("--profile")+1],"focused")
             self.assertEqual(cmd[cmd.index("--commit")+1],COMMIT)
+            self.assertEqual(cmd[cmd.index("--python")+1],"3.12.16")
             self.assertEqual(cmd[cmd.index("--alias")+1],"machine-a")
             self.assertFalse((root/"active.lock").exists())
             self.assertTrue(list((root/"runs").glob("*/index.html")))
