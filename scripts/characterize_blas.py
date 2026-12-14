@@ -40,11 +40,11 @@ def candidate_preflight():
             or not (Path(sys.prefix)/"conda-meta").is_dir()
             or sys.version_info[:2] != (3,12)):
         raise ValueError("clean source-only conda candidate required")
-    pins = {"numpy":"2.2.6","scipy":"1.15.2","psutil":"7.0.0","threadpoolctl":"3.6.0"}
+    pins = {"numpy":"2.2.6","scipy":"1.15.2","psutil":"7.0.0","threadpoolctl":"3.7.0"}
     if any(env["packages"].get(k)!=v for k,v in pins.items()):
         raise ValueError("candidate package versions differ from diagnostic pins")
     return {"commit":commit,"lock_sha256":committed_lock(ROOT,commit),
-            "packages":pins,"runtime_profile":"conda-candidate-v1"}
+            "packages":pins,"runtime_profile":"conda-candidate-v2"}
 
 
 def main(argv=None):
@@ -53,7 +53,7 @@ def main(argv=None):
     run = sub.add_parser("measure")
     run.add_argument("--commit",required=True)
     run.add_argument("--family",required=True,choices=FAMILIES)
-    run.add_argument("--runtime-profile",choices=("uv-default","conda-candidate-v1"),default="uv-default")
+    run.add_argument("--runtime-profile",choices=("uv-default","conda-candidate-v2"),default="uv-default")
     run.add_argument("--output-dir",required=True,type=Path)
     run.add_argument("--budget",type=int,default=900)
     run.add_argument("--worker-timeout",type=int,default=60)
@@ -72,7 +72,7 @@ def main(argv=None):
             save_json(report,output)
             print("Local comparison: "+str(output),flush=True)
             return 0
-        info = (candidate_preflight() if a.runtime_profile=="conda-candidate-v1"
+        info = (candidate_preflight() if a.runtime_profile=="conda-candidate-v2"
                 else preflight(ROOT,False))
         info["runtime_profile"] = a.runtime_profile
         if info["commit"]!=a.commit:
