@@ -595,6 +595,8 @@ def render(report):
                         " · runtime "+e(c["provenance"]["runtime_profile"])+"</p>"+
                         "<p>Repeat separation: "+e(g.get("repeatability_separation","unavailable").replace("_"," "))+"</p>"+
                         table(("Machine","Source","Measurement commit","Fastest measured","Practical setting","Practical observed repeats","Peak RSS bytes","Backend"),rows)+
+                        "<details><summary>Exact comparison contract and provenance</summary><pre style='white-space:pre-wrap;overflow-wrap:anywhere'>"+
+                        e(json.dumps(c,indent=2,ensure_ascii=True))+"</pre></details>"+
                         "<details><summary>All observed repeat evidence and near-best alternatives</summary>"+
                         "".join(repeat_details(m,c["unit"]) for m in g["members"])+"</details></section>")
     return ("<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
