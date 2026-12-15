@@ -106,6 +106,13 @@ class AdvisorTests(unittest.TestCase):
             self.assertIn("workload-advisor",(root/"advisor"/"workload-advisor.json").name)
             html=(root/"advisor"/"workload-advisor.html").read_text(encoding="utf-8")
             self.assertIn("unranked",html)
+            self.assertIn('id="workload-explorer"',html)
+            self.assertIn("script-src 'sha256-",html)
+            self.assertEqual(html.count('<article data-explorer-group='),len(report["comparisons"]))
+            for i in range(1,len(report["comparisons"])+1):
+                self.assertIn(f'href="#evidence-{i}"',html)
+                self.assertIn(f'id="evidence-{i}"',html)
+            self.assertIn("Exact comparison contract and provenance",html)
             self.assertNotIn(str(root),html)
 
     def test_same_contract_and_duplicate_alias(self):
