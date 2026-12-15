@@ -32,7 +32,7 @@ def request(port,context,method,path,body=None,headers=None):
 
 
 @contextmanager
-def running_server(command, env, root, port, context):
+def running_server(command, env, root, port, context, expected_status=401):
     with (root/"server.log").open("wb") as log:
         process=subprocess.Popen(command,env=env,cwd=ROOT,stdout=log,stderr=log)
         try:
@@ -43,7 +43,7 @@ def running_server(command, env, root, port, context):
                     raise RuntimeError("staging server failed to start")
                 try:
                     status,_,_=request(port,context,"GET","/v1/board")
-                    require(status==401,"unexpected unauthenticated response")
+                    require(status==expected_status,"unexpected unauthenticated response")
                     break
                 except (ConnectionError,TimeoutError):
                     sleep(.1)
@@ -143,7 +143,7 @@ def main():
         cert,key=root/"cert.pem",root/"key.pem"
         subprocess.run(["openssl","req","-x509","-newkey","rsa:2048","-nodes",
                         "-days","1","-subj","/CN=127.0.0.1",
-                        "-addext","subjectAltName=IP:127.0.0.1",
+                        "-addext","subjectAltName=IP:127.0.0.1,IP:192.0.2.10",
                         "-keyout",str(key),"-out",str(cert)],
                        check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=30)
         # Reserve a candidate ephemeral port, then close it before Gunicorn binds.
@@ -157,6 +157,8 @@ def main():
              "LASERBENCH_STAGING_PORT":str(port),"LASERBENCH_STAGING_CERT":str(cert),
              "LASERBENCH_STAGING_KEY":str(key)}
         env.pop("GUNICORN_CMD_ARGS",None)
+        env["LASERBENCH_RANKING_MODE"]="managed"
+        env.pop("LASERBENCH_RANKING_PILOT_HOST",None)
         context=ssl.create_default_context(cafile=str(cert))
         command=[str(Path(sys.executable).parent/"gunicorn"),"--config",
                  str(ROOT/"deployment/gunicorn_staging.py"),"laserbench.rank_wsgi:from_environment()"]
@@ -233,6 +235,87 @@ def main():
             with running_server(command,env,root,port,context):
                 require(cb.aliases()=={"aliases":["Other"]},"service did not recover after restart")
                 require(cb.board()["submission_count"]==1,"committed state lost after admission test")
+
+            # Toggle modes without migrating or replacing the populated database.
+            open_env={**env,"LASERBENCH_RANKING_MODE":"open-lab"}
+            anonymous=Client("https://"+host)
+            with running_server(command,open_env,root,port,context,expected_status=200):
+                status,headers,body=request(port,context,"GET","/")
+                require(status==200 and b"Candidate" in body and b"Open lab preview" in body
+                        and "Set-Cookie" not in headers,"anonymous browser failed")
+                require(request(port,context,"GET","/machine?alias=Candidate")[0]==200,
+                        "anonymous detail failed")
+                require(anonymous.board()["submission_count"]==1,"existing registration lost")
+                guarded=Client("https://"+host,context=context,source_networks=["127.0.0.1/32"])
+                require(guarded.board()["submission_count"]==1,"allowed source rejected")
+                try:
+                    Client("https://"+host,context=context,
+                           source_networks=["192.0.2.0/24"]).board()
+                except ValueError as exc:
+                    require("authorized lab network" in str(exc),"unexpected source rejection")
+                else:
+                    raise RuntimeError("disallowed source accepted")
+
+                require(request(port,context,"GET","/v1/board",headers={"Host":"wrong.invalid"})[0]==403,
+                        "wrong Host accepted in open mode")
+                require(request(port,context,"POST","/v1/preview?alias=NewMachine",b"x",
+                    {"Origin":"https://"+host,"Content-Type":"application/zip"})[0]==403,
+                    "browser-origin mutation accepted")
+                rejected(lambda: anonymous.preview(other.read_bytes(),"Reference"),400,
+                         "reserved reference alias accepted")
+                preview=anonymous.preview(other.read_bytes(),"NewMachine")
+                require(anonymous.board()["submission_count"]==1,"anonymous preview wrote")
+                require(anonymous.confirm(preview["ticket"])["added"],"anonymous registration failed")
+                rejected(lambda: anonymous.confirm(preview["ticket"]),400,"ticket replay accepted")
+                preview=anonymous.preview(other.read_bytes(),"NewMachine")
+                require(preview["duplicate"] and not anonymous.confirm(preview["ticket"])["added"],
+                        "duplicate registration")
+                rejected(lambda: anonymous.remove(ph),404,"anonymous removal accepted")
+                rejected(lambda: cb.remove(ph),404,"credential enabled remote removal in open mode")
+                require(anonymous.board()["submission_count"]==2,"open ranking count mismatch")
+                require(anonymous.history("NewMachine")["history"],"anonymous history missing")
+                from laserbench import rank_backup
+                require(rank_backup.verify(db)["submissions"]==2,"open database verification failed")
+
+            with running_server(command,env,root,port,context):
+                require(cb.board()["submission_count"]==2,"mode switch lost measurements")
+                rejected(anonymous.board,401,"managed mode no longer requires authentication")
+                require(cb.aliases()=={"aliases":["Other"]},"existing ownership changed")
+                members.admin_remove(db,ph)
+                require(cb.board()["submission_count"]==1,"local administrator removal failed")
+            # Exercise the actual external URL's Host and IP identity, without
+            # binding or connecting to any external network.
+            pilot="192.0.2.10:18443"
+            pilot_env={**open_env,"LASERBENCH_RANKING_PILOT_HOST":pilot}
+            with running_server(command,pilot_env,root,port,context,expected_status=200):
+                def pilot_request(path,headers=None,address="192.0.2.10"):
+                    conn=HTTPSConnection(address,18443,context=context,timeout=3)
+                    conn._create_connection=lambda address,timeout,source_address: socket.create_connection(
+                        ("127.0.0.1",port),timeout,source_address)
+                    try:
+                        conn.request("GET",path,headers=headers or {})
+                        response=conn.getresponse()
+                        return response.status,response.read()
+                    finally:
+                        conn.close()
+                status,body=pilot_request("/")
+                require(status==200 and b"NewMachine" in body,"pilot browser failed")
+                require(pilot_request("/machine?alias=NewMachine")[0]==200,"pilot detail failed")
+                require(pilot_request("/v1/board")[0]==200,"pilot API failed")
+                require(pilot_request("/",{"Origin":"https://"+host})[0]==403,"cross-origin pilot accepted")
+                require(pilot_request("/",{"Origin":"https://"+pilot})[0]==200,"same-origin pilot rejected")
+                require(pilot_request("/",{"Host":"unknown.invalid"})[0]==403,"unknown authority accepted")
+                require(request(port,context,"GET","/")[0]==200,"loopback browser lost")
+                try:
+                    pilot_request("/",address="192.0.2.11")
+                except ssl.SSLCertVerificationError:
+                    pass
+                else:
+                    raise RuntimeError("incorrect pilot certificate identity accepted")
+            print("Pilot authority TLS smoke passed: exact external IP identity, loopback preservation, origin isolation.")
+
+            print("Open lab TLS smoke passed: no sign-in, anonymous submission, replay, duplicate, "
+                  "administrator-only deletion, verified database and managed-mode rollback.")
 
         print("TLS staging smoke passed: certificate, Host, authorization, replay, logout, "
               "session replacement, revocation and restart persistence. Synthetic data only.")

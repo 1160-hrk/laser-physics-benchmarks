@@ -2,23 +2,35 @@
 
 Reproducible scientific computing benchmarks for laser physics, nonlinear optics, molecular spectroscopy, and quantum chemistry.
 
-## Status
+## Status and current release target
 
-Development preview: CPU benchmarks, real-machine calibration and local ranking tools. The runner, numerical kernels, quantum dynamics, optical propagation and parametric-optics smoke tests passed three-OS CI. Laser-dynamics smoke tests also passed three-OS CI. The two optional chemistry cases also passed their three-OS CI matrix. PS01 and EN01 also passed six-job CI. Provisional comparison and reporting passed all six CI jobs; no official hardware scores yet. See [quantum dynamics](docs/quantum_dynamics.md), [optical propagation](docs/optical_propagation.md), [parametric optics](docs/parametric_optics.md) and [laser dynamics](docs/laser_dynamics.md). See [quantum chemistry](docs/quantum_chemistry.md), [runner instructions](docs/runner.md) and [kernel definitions](docs/numerical_kernels.md).
+Private laboratory preview candidate. The normal participant workflow uses the twelve-metric Participant v4 measurement contract, with a target of approximately ten minutes to the local report after environment setup. It covers scientific computing, native parallel kernels, independent-job throughput and logical memory bandwidth. Numerical validation precedes ranking, and recommendations apply only to tested workloads and settings.
 
-## Run the benchmark
+A separate opt-in diagnostic suite provides Focused/Full size maps and an offline Workload Advisor, including independent repeat ranges and exact-workload comparisons. Diagnostic evidence is unranked and must not initialize or update the participant score series.
 
-From a clean Git checkout of the same reviewed commit, with Git and uv installed:
+See the [lab participant MVP](docs/lab_participant_mvp.md), [v4 measurement changes](docs/participant_native_capacity.md), [ranking and distribution](docs/participant_ranking.md), [optional combined kit](docs/lab_release_kit.md) and [integration review](docs/lab_preview_v4_integration.md). Historical v3 development documents describe earlier contracts; do not use their measurement archives to seed v4.
+
+## Participant workflow
+
+Download the administrator-provided private ZIP matching Windows x64 or macOS arm64, extract the entire archive, and double-click Start LaserBench. First-time provisioning may need internet access and is separate from the measurement target. Enter a non-personal machine alias and START. Review the local report; submit only after explicit REGISTER consent on the authorized lab network. View Rankings and Register Saved Results do not require remeasurement.
+
+If supplied, the separate LaserBench Diagnostics folder can be used for advanced local analysis. Focused and Full have 15- and 60-minute target budgets, respectively, not guaranteed runtimes. Do not run the standard and diagnostic tests simultaneously.
+
+Configured lab ZIPs and deployment information are private; the public repository contains source and generic instructions only. Do not bypass operating-system security warnings or silently substitute the current source branch for the approved measurement commit. The candidate is not a public release or authorization to change a live ranking service.
+
+## Developer and calibration commands
+
+From a clean, reviewed Git checkout with Git and uv installed:
+
+    uv run --locked --python 3.12 laserbench participant-pilot --output-dir ../participant-pilot
+
+For repeated physical calibration, use the pinned command in [participant_pilot.md](docs/participant_pilot.md). Retain the evidence ZIP and its digest privately. The offline audit uses the saved evidence without rerunning computation.
+
+The earlier comprehensive CPU suite is an optional developer tool, not the default participant workflow:
 
     uv run --locked --python 3.12 python scripts/first_run.py
 
-The same command works in macOS/Linux terminals and Windows PowerShell. It prepares the locked Python environment, checks the checkout, runs Standard and writes an offline results index. Use `--setup-only` to check installation without measuring; use `--open` to open the local index after the run. See [first-run instructions](docs/first_run.md) and the [participant quick start](docs/local_preview.md). The original `uv run --locked laserbench benchmark` remains available.
-
-Standard is the default. Quick and Extended are selected with `--profile quick` or `--profile extended`; optional PySCF cases with `--chemistry` after installing the chemistry extra. Long endurance is a separate opt-in command:
-
-    uv run --locked laserbench endurance --benchmark QD02 --profile standard --engine warm --workers 8 --hours 8 --timeout 1800 --output results/endurance-8h.json
-
-See [user benchmark instructions](docs/benchmark_suite.md) for modes, local HTML and ZIP results, worker selection, and shorter endurance checks. Standard additionally measures native threading for three representative kernels and produces a workload-specific operating guide (guidance.html). No automatic uploads or official scores.
+See [first-run instructions](docs/first_run.md) and [benchmark suite instructions](docs/benchmark_suite.md) for Quick, Standard, Extended, optional chemistry and endurance. Historical scores and measurement archives are not eligible for the fresh participant series.
 
 ## Goals
 

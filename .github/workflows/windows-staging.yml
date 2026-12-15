@@ -1,0 +1,19 @@
+name: Windows staging host helpers
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  windows-host:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Windows PowerShell 5.1
+        shell: powershell
+        run: ./tests/check_windows_staging.ps1
+      - name: PowerShell 7
+        shell: pwsh
+        run: ./tests/check_windows_staging.ps1

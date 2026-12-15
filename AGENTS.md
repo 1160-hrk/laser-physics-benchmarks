@@ -3,6 +3,10 @@
 ## Mission
 Maintain a reproducible scientific-computing benchmark suite for laser physics, molecular spectroscopy, nonlinear optics, laser dynamics, and quantum chemistry. Correctness precedes speed.
 
+## Current release priority (maintainer direction, 2026-12-11)
+
+Deliver the [lab participant MVP](docs/lab_participant_mvp.md) before expanding the research advisor. The ordinary participant downloads a platform ZIP, extracts it, double-clicks a launcher, and obtains a scientifically valid capability report, practical measured execution recommendations and access to the lab leaderboard after roughly ten minutes of measurement. Prioritize measured end-to-end runtime, correctness, reproducibility and clean-machine installation. No arbitrary-size tuning, long endurance, GPU, NUMA or additional solver families are required for this release. Existing advanced diagnostics remain opt-in. Do not silently alter a ranking contract or use old measurements to initialize the new series.
+
 ## Workflow
 - Read SPECIFICATION.md, ROADMAP.md, docs/benchmark_protocol.md, docs/validation.md and DECISIONS.md before changes.
 - Work on focused feature branches. Keep main releasable; open a pull request, report tests actually run and obtain maintainer review before merging. Do not claim an unexecuted test passed.

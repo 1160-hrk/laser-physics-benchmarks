@@ -1,6 +1,7 @@
 """Explicit client for the managed API. No automatic transfer, redirects or credential files."""
 from http.client import HTTPConnection,HTTPSConnection,HTTPException
 import json
+from ipaddress import ip_address, ip_network
 from urllib.parse import urlsplit,urlencode
 import ssl
 
@@ -12,7 +13,7 @@ MAX_RESPONSE=16*1024*1024
 
 
 class Client:
-    def __init__(self,base,credential):
+    def __init__(self,base,credential=None,*,context=None,source_networks=()):
         url=urlsplit(base)
         require(url.scheme in ("http","https") and url.hostname is not None
                 and not url.username and url.password is None
@@ -20,18 +21,32 @@ class Client:
                 "provide an HTTP(S) origin without credentials or path")
         require(url.scheme=="https" or url.hostname=="127.0.0.1",
                 "unencrypted HTTP is allowed only for IPv4 loopback")
-        require(isinstance(credential,str) and TOKEN.fullmatch(credential),"invalid credential")
+        require(credential is None or (isinstance(credential,str) and TOKEN.fullmatch(credential)),"invalid credential")
+        require(credential is not None or url.scheme=="https","anonymous access requires HTTPS")
         self.url=url
         self.credential=credential
+        self.context=context
+        self.source_networks=tuple(ip_network(n,strict=True) for n in source_networks)
+        require(not self.source_networks or url.scheme=="https","network check requires HTTPS")
+        if context is not None:
+            require(url.scheme=="https" and context.check_hostname and context.verify_mode==ssl.CERT_REQUIRED,
+                    "verified TLS context required")
 
     def request(self,method,path,raw=None,content_type=None):
         if self.url.scheme=="https":
             conn=HTTPSConnection(self.url.hostname,self.url.port,timeout=30,
-                                 context=ssl.create_default_context())
+                                 context=self.context or ssl.create_default_context())
         else:
             conn=HTTPConnection(self.url.hostname,self.url.port,timeout=30)
         try:
-            headers={"Authorization":"Bearer "+self.credential,"Accept":"application/json"}
+            if self.source_networks:
+                conn.connect()
+                source=ip_address(conn.sock.getsockname()[0])
+                require(any(source in n for n in self.source_networks),
+                        "Connect to the authorized lab network before continuing")
+            headers={"Accept":"application/json"}
+            if self.credential is not None:
+                headers["Authorization"]="Bearer "+self.credential
             if raw is not None:
                 headers["Content-Type"]=content_type
             conn.request(method,path,body=raw,headers=headers)

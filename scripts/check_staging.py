@@ -20,6 +20,7 @@ from time import time
 from laserbench import rank_backup
 from laserbench.release_review import PACKAGE_PINS
 from laserbench.comparison import require
+from laserbench.rank_wsgi import checked_pilot_host
 
 MIN_FREE=256*1024*1024
 MIN_CERT_SECONDS=3600
@@ -57,6 +58,9 @@ def check_config(env,uid):
     require(port.isascii() and port.isdecimal() and 1024<=int(port)<=65535,
             "invalid staging port")
     require(env.get("LASERBENCH_RANKING_HOST")==f"127.0.0.1:{int(port)}","loopback Host required")
+    mode=env.get("LASERBENCH_RANKING_MODE","managed")
+    require(mode in ("managed","open-lab"),"unknown ranking access mode")
+    checked_pilot_host(env["LASERBENCH_RANKING_HOST"],mode,env.get("LASERBENCH_RANKING_PILOT_HOST",""))
     paths=[]
     for name in ("LASERBENCH_RANKING_DB","LASERBENCH_STAGING_CERT","LASERBENCH_STAGING_KEY"):
         require(bool(env.get(name)),"missing staging file configuration")
@@ -78,7 +82,7 @@ def check_config(env,uid):
     return db,cert,key
 
 
-def check_certificate(cert,key):
+def check_certificate(cert,key,pilot_ip=None):
     # OpenSSL checks the leaf expiry and its IP SAN. This is not client trust
     # validation or full-chain validation; the loopback TLS test supplies that.
     context=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -86,13 +90,16 @@ def check_certificate(cert,key):
     def password():
         raise ValueError("interactive encrypted key not supported in staging")
     context.load_cert_chain(str(cert),str(key),password=password)
-    for args in (["-checkend",str(MIN_CERT_SECONDS)],["-checkip","127.0.0.1"],["-startdate"]):
+    checks=[["-checkend",str(MIN_CERT_SECONDS)],["-checkip","127.0.0.1"],["-startdate"]]
+    if pilot_ip is not None:
+        checks.append(["-checkip",pilot_ip])
+    for args in checks:
         result=subprocess.run(["openssl","x509","-in",str(cert),"-noout",*args],
                               capture_output=True,timeout=10,check=True,
                               env={**os.environ,"LC_ALL":"C"})
         if args[0]=="-checkip":
             # Some OpenSSL versions return zero even for a mismatch.
-            require(b"IP 127.0.0.1 does match certificate" in result.stdout,
+            require(("IP "+args[1]+" does match certificate").encode("ascii") in result.stdout,
                     "certificate does not match staging IP")
         elif args[0]=="-startdate":
             start=result.stdout.decode("ascii").strip()
@@ -123,7 +130,9 @@ def run(env,uid,*,runtime=version,certificate_check=check_certificate):
     paths=stage("configuration_and_permissions",lambda:check_config(env,uid))
     if paths:
         db,cert,key=paths
-        stage("certificate_key_and_expiry",lambda:certificate_check(cert,key))
+        pilot=env.get("LASERBENCH_RANKING_PILOT_HOST","")
+        stage("certificate_key_and_expiry",lambda:certificate_check(cert,key,pilot.split(":")[0])
+              if pilot else certificate_check(cert,key))
         def snapshot():
             with TemporaryDirectory(prefix=".ranking-health-",dir=db.parent) as d:
                 result=rank_backup.backup(db,Path(d)/"check.sqlite3")

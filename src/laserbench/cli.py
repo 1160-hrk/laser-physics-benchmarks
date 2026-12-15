@@ -34,6 +34,125 @@ def main(argv=None):
     b.add_argument("--timeout",type=positive_int,default=1800)
     b.add_argument("--ac",choices=("yes","no","unknown"),default="unknown")
     b.add_argument("--power-mode",choices=("normal","performance","power-saving","unknown"),default="unknown")
+    capacity = sub.add_parser("capacity", help="candidate adaptive CPU throughput measurement")
+    capacity.add_argument("--output-dir", type=Path, required=True)
+    capacity.add_argument("--timeout", type=positive_int, default=300)
+    hybrid = sub.add_parser("hybrid-capacity", help="unscored mixed process/native thread throughput diagnostic")
+    hybrid.add_argument("--output-dir",type=Path,required=True)
+    hybrid.add_argument("--timeout",type=int,default=1800)
+    native = sub.add_parser("native-capacity", help="candidate workload-specific native thread optimization")
+    native.add_argument("--profile", choices=("standard", "extended"), default="standard")
+    native.add_argument("--output-dir", type=Path, required=True)
+    native.add_argument("--timeout", type=positive_int, default=300)
+    hierarchy = sub.add_parser("memory-hierarchy", help="unscored memory latency and working-set diagnostics")
+    hierarchy.add_argument("--output-dir",type=Path,required=True)
+    hierarchy.add_argument("--compiler",choices=("auto","cc","clang","gcc","cl"),default="auto")
+    memory = sub.add_parser("memory-capacity", help="candidate aggregate logical memory bandwidth")
+    memory.add_argument("--profile", choices=("standard", "extended"), default="standard")
+    memory.add_argument("--output-dir", type=Path, required=True)
+    sub.add_parser("cpu-scope", help="report observed CPU coverage limits")
+    pilot = sub.add_parser("participant-pilot",help="short local participant calibration (not ranked)")
+    pilot.add_argument("--output-dir",type=Path,required=True)
+    pp = sub.add_parser("participant-pack",help="package short pilot raw evidence")
+    pp.add_argument("directory",type=Path)
+    pp.add_argument("--output",type=Path,required=True)
+    pi = sub.add_parser("participant-inspect",help="replay short pilot raw evidence")
+    pi.add_argument("archive",type=Path)
+    pi.add_argument("--commit",required=True)
+    pi.add_argument("--lock-sha256",required=True)
+    pi.add_argument("--output",type=Path,required=True)
+    adaptive = sub.add_parser("adaptive-benchmark", help="integrated fresh-series CPU candidate")
+    adaptive.add_argument("--output-dir", type=Path, required=True)
+    adaptive.add_argument("--timeout", type=positive_int, default=1800)
+    pack = sub.add_parser("adaptive-pack", help="package finalized adaptive raw JSON")
+    pack.add_argument("directory", type=Path)
+    pack.add_argument("--output", type=Path, required=True)
+    inspect = sub.add_parser("adaptive-inspect", help="independently validate a fresh-series archive")
+    inspect.add_argument("archive", type=Path)
+    inspect.add_argument("--commit", required=True)
+    inspect.add_argument("--lock-sha256", required=True)
+    inspect.add_argument("--output", type=Path, required=True)
+    tdse = sub.add_parser("tdse-methods",help="local unscored equal-accuracy TDSE method comparison")
+    tdse.add_argument("--n",type=int,required=True)
+    tdse.add_argument("--bandwidth",type=float,default=60.)
+    tdse.add_argument("--duration",type=float,default=40.)
+    tdse.add_argument("--model",choices=("driven-open-chain-v1","noncommuting-chain-v1"),default="driven-open-chain-v1")
+    tdse.add_argument("--coupling",type=float,default=1.)
+    tdse.add_argument("--threads",type=int,default=1)
+    tdse.add_argument("--timeout",type=int,default=300)
+    tdse.add_argument("--methods",nargs="+",choices=("dop853-csr","dop853-dense","dop853-stencil","radau-csc","radau-dense"))
+    tdse.add_argument("--output-dir",type=Path,required=True)
+    tb = sub.add_parser("tdse-batch",help="budget-aware finite-job TDSE method/process/thread tuning")
+    tb.add_argument("--n",type=int,required=True)
+    tb.add_argument("--bandwidth",type=float,default=60.)
+    tb.add_argument("--duration",type=float,default=40.)
+    tb.add_argument("--model",choices=("driven-open-chain-v1","noncommuting-chain-v1"),default="noncommuting-chain-v1")
+    tb.add_argument("--coupling",type=float,default=1.)
+    tb.add_argument("--jobs",type=int,required=True)
+    tb.add_argument("--budget",type=int,default=600)
+    tb.add_argument("--timeout",type=int,default=120)
+    tb.add_argument("--methods",nargs="+",choices=("dop853-csr","dop853-dense","dop853-stencil","radau-csc","radau-dense"))
+    tb.add_argument("--output-dir",type=Path,required=True)
+    joint = sub.add_parser("tdse-tune",help="budget-aware joint TDSE method/thread tuning")
+    joint.add_argument("--n",type=int,required=True)
+    joint.add_argument("--bandwidth",type=float,default=60.)
+    joint.add_argument("--duration",type=float,default=40.)
+    joint.add_argument("--model",choices=("driven-open-chain-v1","noncommuting-chain-v1"),default="noncommuting-chain-v1")
+    joint.add_argument("--coupling",type=float,default=1.)
+    joint.add_argument("--objective",choices=("compute_s","setup_plus_compute_s"),default="compute_s")
+    joint.add_argument("--budget",type=int,default=600)
+    joint.add_argument("--timeout",type=int,default=120)
+    joint.add_argument("--methods",nargs="+",choices=("dop853-csr","dop853-dense","dop853-stencil","radau-csc","radau-dense"))
+    joint.add_argument("--output-dir",type=Path,required=True)
+    forecast = sub.add_parser("custom-forecast",help="local unscored homogeneous batch completion forecast")
+    forecast.add_argument("--case",choices=("NM01","NM02","NM04"),required=True)
+    forecast.add_argument("--n",type=int,required=True)
+    forecast.add_argument("--side",type=int)
+    forecast.add_argument("--jobs",type=int,required=True)
+    forecast.add_argument("--timeout",type=int,default=1800)
+    forecast.add_argument("--output-dir",type=Path,required=True)
+    batch = sub.add_parser("custom-batch",help="local unscored finite-job mixed parallel tuning")
+    batch.add_argument("--case",choices=("NM01","NM02","NM04"),required=True)
+    batch.add_argument("--n",type=int,required=True)
+    batch.add_argument("--side",type=int)
+    batch.add_argument("--jobs",type=int,required=True)
+    batch.add_argument("--timeout",type=int,default=1800)
+    batch.add_argument("--output-dir",type=Path,required=True)
+    tune = sub.add_parser("custom-tune",help="local unscored size-specific native latency tuning")
+    tune.add_argument("--case",choices=("NM01","NM02","NM04"),required=True)
+    tune.add_argument("--n",type=int,required=True)
+    tune.add_argument("--side",type=int)
+    tune.add_argument("--timeout",type=int,default=1800)
+    tune.add_argument("--output-dir",type=Path,required=True)
+    advise = sub.add_parser("adaptive-guidance", help="derive local compute recommendations from a verified archive")
+    advise.add_argument("archive", type=Path)
+    advise.add_argument("--commit", required=True)
+    advise.add_argument("--lock-sha256", required=True)
+    advise.add_argument("--output", type=Path, required=True)
+    fresh = sub.add_parser("adaptive-rank", help="administer a separate fresh-series ranking")
+    from .adaptive_store import DEFAULT_DB as ADAPTIVE_DB
+    fresh.add_argument("--db", type=Path, default=ADAPTIVE_DB)
+    fresh_sub = fresh.add_subparsers(dest="fresh_operation", required=True)
+    init_fresh = fresh_sub.add_parser("init")
+    init_fresh.add_argument("reference", type=Path)
+    init_fresh.add_argument("--alias", required=True)
+    init_fresh.add_argument("--commit", required=True)
+    init_fresh.add_argument("--lock-sha256", required=True)
+    init_fresh.add_argument("--reference-sha256", required=True)
+    fresh_board = fresh_sub.add_parser("board")
+    fresh_board.add_argument("--output", type=Path, required=True)
+    participant_rank = sub.add_parser("participant-rank",help="administer the separate short participant series")
+    from .participant_ranking_store import DEFAULT_DB as PARTICIPANT_DB
+    participant_rank.add_argument("--db",type=Path,default=PARTICIPANT_DB)
+    participant_sub=participant_rank.add_subparsers(dest="fresh_operation",required=True)
+    participant_init=participant_sub.add_parser("init")
+    participant_init.add_argument("reference",type=Path)
+    participant_init.add_argument("--alias",required=True)
+    participant_init.add_argument("--commit",required=True)
+    participant_init.add_argument("--lock-sha256",required=True)
+    participant_init.add_argument("--reference-sha256",required=True)
+    participant_board=participant_sub.add_parser("board")
+    participant_board.add_argument("--output",type=Path,required=True)
     r = sub.add_parser("run")
     r.add_argument("--profile", default="smoke",
                    choices=("smoke", "quick", "standard", "extended"))
@@ -113,6 +232,7 @@ def main(argv=None):
     api.add_argument("--port",type=int,default=8766)
     client=sub.add_parser("rank-client",help="explicitly access managed ranking API")
     client.add_argument("--server",required=True)
+    client.add_argument("--anonymous",action="store_true",help="use opt-in open lab HTTPS mode without credentials")
     co=client.add_subparsers(dest="client_operation",required=True)
     for name in ("aliases","board"):
         co.add_parser(name)
@@ -209,9 +329,11 @@ def main(argv=None):
         import zlib
         from .managed_client import Client,submit_interactive
         try:
-            with warnings.catch_warnings():
-                warnings.simplefilter("error",GetPassWarning)
-                credential=getpass("Participant credential: ")
+            credential=None
+            if not args.anonymous:
+                with warnings.catch_warnings():
+                    warnings.simplefilter("error",GetPassWarning)
+                    credential=getpass("Participant credential: ")
             client=Client(args.server,credential)
             op=args.client_operation
             if op=="aliases":
@@ -221,6 +343,8 @@ def main(argv=None):
             elif op=="history":
                 result=client.history(args.alias)
             elif op=="remove":
+                if args.anonymous:
+                    p.error("open lab deletion requires a local administrator")
                 if input("Type REMOVE to confirm deletion: ")!="REMOVE":
                     return 1
                 result=client.remove(args.digest)
@@ -333,6 +457,227 @@ def main(argv=None):
             return 0 if not board["excluded"] else 2
         except (ValueError,OSError,TypeError,KeyError,AttributeError,OverflowError,BadZipFile,RuntimeError,RecursionError,EOFError,zlib.error) as exc:
             p.error(str(exc))
+    if args.command in ("adaptive-rank","participant-rank"):
+        if args.command=="participant-rank":
+            from . import participant_ranking_store as fresh_store
+        else:
+            from . import adaptive_store as fresh_store
+        import sqlite3
+        import zlib
+        from zipfile import BadZipFile
+        try:
+            if args.fresh_operation == "init":
+                result = fresh_store.initialize(args.db, fresh_store.read_raw(args.reference),
+                    args.alias, commit=args.commit, lock=args.lock_sha256,
+                    expected_digest=args.reference_sha256)
+                print(json.dumps(result, indent=2))
+            else:
+                save_json(fresh_store.board(args.db), args.output)
+            return 0
+        except (ValueError, TypeError, KeyError, OSError, sqlite3.Error, BadZipFile,
+                OverflowError, RecursionError, zlib.error) as exc:
+            p.error(str(exc))
+    if args.command in ("adaptive-pack", "adaptive-inspect", "adaptive-guidance"):
+        from .adaptive_validation import pack_directory, inspect_archive, MAX_ARCHIVE
+        from zipfile import BadZipFile
+        import zlib
+        try:
+            if args.command == "adaptive-pack":
+                pack_directory(args.directory, args.output)
+            else:
+                with args.archive.open("rb") as stream:
+                    raw = stream.read(MAX_ARCHIVE + 1)
+                result = inspect_archive(raw, approved_commit=args.commit,
+                                         approved_lock=args.lock_sha256)
+                if args.command == "adaptive-guidance":
+                    from .workload_guidance import build_guidance, render_guidance
+                    report = build_guidance(result)
+                    with args.output.open("x",encoding="utf-8") as stream:
+                        stream.write(render_guidance(report))
+                else:
+                    save_json(result, args.output)
+                print(f"Valid metrics: {result['valid']}/{result['expected']}")
+                return 0 if result["valid"] else 1
+            return 0
+        except (ValueError, OSError, TypeError, KeyError, BadZipFile,
+                OverflowError, RecursionError, zlib.error) as exc:
+            p.error(str(exc))
+    if args.command=="tdse-batch":
+        from .tdse_batch import tune_tdse_batch
+        from .tdse_tuning import METHODS
+        try:
+            result=tune_tdse_batch(args.n,args.bandwidth,args.duration,args.jobs,args.output_dir,
+                     model=args.model,coupling=args.coupling,budget=args.budget,timeout=args.timeout,
+                     methods=tuple(args.methods or METHODS))
+        except (ValueError,OSError) as exc:
+            p.error(str(exc))
+        if result["recommendation"]:
+            for label in ("fastest","recommended"):
+                r=result["recommendation"][label]
+                print(f"{label}: {r['method']}, {r['processes']} processes x {r['threads_per_process']} requested threads; {r['median_s']:.5g} s")
+        print(f"Local TDSE batch report: {args.output_dir / 'tdse-batch.json'}")
+        return 130 if result["state"]=="interrupted" else 0 if result["state"] in ("completed","partial") else 1
+    if args.command=="tdse-tune":
+        from .tdse_joint import tune_joint
+        from .tdse_tuning import METHODS
+        try:
+            result=tune_joint(args.n,args.bandwidth,args.duration,args.output_dir,
+                     model=args.model,coupling=args.coupling,objective=args.objective,
+                     budget=args.budget,timeout=args.timeout,methods=tuple(args.methods or METHODS))
+        except (ValueError,OSError) as exc:
+            p.error(str(exc))
+        if result["recommendation"]:
+            for label,r in result["recommendation"].items():
+                print(f"{label}: {r['method']}, {r['requested_threads']} requested threads")
+        print(f"Local joint tuning report: {args.output_dir / 'tdse-joint.json'}")
+        return 130 if result["state"]=="interrupted" else 0 if result["state"] in ("completed","partial") else 1
+    if args.command=="tdse-methods":
+        from .tdse_tuning import compare_tdse,METHODS
+        try:
+            result=compare_tdse(args.n,args.bandwidth,args.duration,args.output_dir,
+                        threads=args.threads,timeout=args.timeout,methods=tuple(args.methods or METHODS),
+                        model=args.model,coupling=args.coupling)
+        except (ValueError,OSError) as exc:
+            p.error(str(exc))
+        if result["recommendation"]:
+            for label,r in result["recommendation"].items():
+                print(f"{label}: {r['method']}; max state error {r['max_state_l2_error']:.3g}")
+        print(f"Local TDSE method report: {args.output_dir / 'tdse-methods.json'}")
+        return 130 if result["state"]=="interrupted" else 0 if result["state"] in ("completed","partial") else 1
+    if args.command=="custom-forecast":
+        from .custom_tuning import custom_case
+        from .batch_forecast import tune_forecast
+        try:
+            result=tune_forecast(custom_case(args.case,args.n,args.side),args.jobs,args.output_dir,args.timeout)
+        except (ValueError,OSError) as exc:
+            p.error(str(exc))
+        if result["recommendation"]:
+            for label in ("fastest","recommended"):
+                r=result["recommendation"][label]
+                print(f"{label}: {r['processes']} processes x {r['threads_per_process']} requested threads; predicted {r['predicted_s']:.5g} s (not measured)")
+        print(f"Local forecast report: {args.output_dir / 'batch-forecast.json'}")
+        return 130 if result["state"]=="interrupted" else 0 if result["state"]=="completed" else 1
+    if args.command=="custom-batch":
+        from .custom_tuning import custom_case
+        from .custom_batch import tune_batch
+        try:
+            result=tune_batch(custom_case(args.case,args.n,args.side),args.jobs,args.output_dir,args.timeout)
+        except (ValueError,OSError) as exc:
+            p.error(str(exc))
+        if result["recommendation"]:
+            for label in ("fastest","recommended"):
+                r=result["recommendation"][label]
+                print(f"{label}: {r['processes']} processes x {r['threads_per_process']} requested threads; {r['median_s']:.5g} s")
+        print(f"Local finite batch report: {args.output_dir / 'custom-batch.json'}")
+        return 130 if result["state"]=="interrupted" else 0 if result["state"]=="completed" else 1
+    if args.command=="custom-tune":
+        from .custom_tuning import custom_case,tune
+        try:
+            result=tune(custom_case(args.case,args.n,args.side),args.output_dir,args.timeout)
+        except (ValueError,OSError) as exc:
+            p.error(str(exc))
+        if result["recommendation"]:
+            recommendation=result["recommendation"]
+            print("Fastest confirmed: "+str(recommendation["fastest"]["parallelism"])+" requested threads")
+            print("Recommended: "+str(recommendation["recommended"]["parallelism"])+" requested threads")
+        print(f"Local tuning report: {args.output_dir / 'custom-tuning.json'}")
+        return 130 if result["state"]=="interrupted" else 0 if result["state"]=="completed" else 1
+    if args.command in ("participant-pack","participant-inspect"):
+        from .participant_validation import pack,inspect,MAX_ARCHIVE
+        try:
+            if args.command=="participant-pack":
+                pack(args.directory,args.output)
+            else:
+                with args.archive.open("rb") as stream:
+                    result=inspect(stream.read(MAX_ARCHIVE+1),approved_commit=args.commit,
+                                   approved_lock=args.lock_sha256)
+                if args.output.exists():
+                    raise ValueError("output already exists")
+                save_json(result,args.output)
+                print(f"Validated {result['valid']}/{result['expected']} pilot metrics (not ranked)")
+        except (OSError,ValueError,KeyError,TypeError) as exc:
+            p.error(str(exc))
+        return 0
+    if args.command=="participant-pilot":
+        from .participant_pilot import run_pilot
+        try:
+            result=run_pilot(args.output_dir)
+        except (OSError,ValueError) as exc:
+            p.error(str(exc))
+        print(f"Local calibration: {args.output_dir / 'results.html'}")
+        return 130 if result["state"]=="interrupted" else 0 if result["state"] in ("complete","partial") else 1
+    if args.command=="adaptive-benchmark":
+        from .adaptive_suite import run_adaptive_suite
+        try:
+            result = run_adaptive_suite(args.output_dir, args.timeout)
+        except (ValueError, OSError) as exc:
+            p.error(str(exc))
+        for entry in result["stages"]:
+            print(f"{entry['name']}: {entry['state']}")
+        print(f"Adaptive benchmark manifest: {args.output_dir / 'manifest.json'}")
+        return 130 if result["state"] == "interrupted" else 0 if result["state"] in ("completed", "partial") else 1
+    if args.command=="cpu-scope":
+        from .cpu_scope import describe_cpu_scope
+        print(json.dumps(describe_cpu_scope(), indent=2))
+        return 0
+    if args.command=="memory-hierarchy":
+        from .memory_hierarchy import run_memory_hierarchy
+        try:
+            result=run_memory_hierarchy(args.output_dir,args.compiler)
+        except (ValueError,OSError) as exc:
+            p.error(str(exc))
+        print(f"Memory hierarchy report: {args.output_dir / 'memory-hierarchy.json'}")
+        return 130 if result["state"]=="interrupted" else 0 if result["state"] in ("completed","partial") else 1
+    if args.command=="memory-capacity":
+        from .memory_capacity import run_memory_capacity
+        try:
+            result = run_memory_capacity(args.output_dir, args.profile)
+        except KeyboardInterrupt:
+            return 130
+        except (ValueError, OSError) as exc:
+            p.error(str(exc))
+        best = result["best_confirmed"]
+        if best is not None:
+            print(f"Best observed logical bandwidth: {best['median_bandwidth_bytes_s']/1e9:.3f} GB/s at {best['workers']} workers")
+        print(f"Memory capacity report: {args.output_dir / 'memory-capacity.json'}")
+        return 0 if best is not None else 1
+    if args.command=="hybrid-capacity":
+        from .hybrid_capacity import run_hybrid_capacity
+        try:
+            result=run_hybrid_capacity(args.output_dir,args.timeout)
+        except (ValueError,OSError) as exc:
+            p.error(str(exc))
+        print(f"Hybrid report: {args.output_dir / 'hybrid-capacity.json'}")
+        return 130 if result["state"]=="interrupted" else 0 if result["state"] in ("completed","partial") else 1
+    if args.command=="native-capacity":
+        from .native_capacity import run_native_capacity
+        try:
+            result = run_native_capacity(args.output_dir, args.profile, args.timeout)
+        except KeyboardInterrupt:
+            return 130
+        except (ValueError, OSError) as exc:
+            p.error(str(exc))
+        for row in result["cases"]:
+            best = row["best_confirmed"]
+            if best is not None:
+                print(f"{row['case']['id']}: {best['median_s']:.6g} s at {best['requested_threads']} requested threads")
+            else:
+                print(f"{row['case']['id']}: unavailable")
+        print(f"Native capacity report: {args.output_dir / 'native-capacity.json'}")
+        return 0 if result["state"] == "completed" else 1
+    if args.command=="capacity":
+        from .capacity import run_capacity
+        try:
+            result = run_capacity(args.output_dir, args.timeout)
+        except KeyboardInterrupt:
+            return 130
+        except (ValueError, OSError) as exc:
+            p.error(str(exc))
+        best = result["best_confirmed"]
+        if best is not None:
+            print(f"Best confirmed: {best['median_jobs_per_s']:.3f} jobs/s at {best['workers']} workers")
+        print(f"Capacity report: {args.output_dir / 'capacity.json'}")
+        return 0 if best is not None else 1
     if args.command=="benchmark":
         from .benchmark_suite import run_suite
         output=args.output_dir or Path("results")/(

@@ -1,0 +1,42 @@
+name: Reviewed launcher source export
+on:
+  pull_request:
+    paths:
+      - .github/workflows/reviewed-source-export.yml
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Export reviewed source only
+        shell: bash
+        run: |
+          set -euo pipefail
+          commit=8debf050ad6af0e2eb49afdd3328e7145d9b2bfc
+          measurement=32c3060201d32130c6cbd47bc143af89efd1868a
+          lock=442183e9a5329884f16e09b28d01a682de1e588fe5f31b3e770d8d080ba39bb5
+          test "$(git rev-parse "$commit^{commit}")" = "$commit"
+          git merge-base --is-ancestor "$commit" HEAD
+          test "$(git show "$commit:uv.lock" | sha256sum | cut -d' ' -f1)" = "$lock"
+          git diff --exit-code "$measurement" "$commit" -- src uv.lock pyproject.toml scripts/lab_measure.py
+          out="$RUNNER_TEMP/reviewed-source"
+          mkdir "$out"
+          git --no-replace-objects archive --format=zip "$commit" -- src scripts/lab_measure.py pyproject.toml uv.lock README.md LICENSE > "$out/launcher-source.zip"
+          git --no-replace-objects archive --format=zip "$commit" -- scripts/build_lab_distribution.py scripts/build_windows_pilot.py > "$out/builders.zip"
+          printf '%s\n' "$commit" > "$out/launcher-commit.txt"
+          git ls-tree -r "$commit" -- src scripts/lab_measure.py pyproject.toml uv.lock README.md LICENSE scripts/build_lab_distribution.py scripts/build_windows_pilot.py > "$out/source-tree.txt"
+          cd "$out"
+          sha256sum launcher-source.zip builders.zip launcher-commit.txt source-tree.txt > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reviewed-launcher-source
+          path: ${{ runner.temp }}/reviewed-source/
+          if-no-files-found: error
+          retention-days: 14

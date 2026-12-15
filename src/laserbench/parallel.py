@@ -272,7 +272,7 @@ def execute_config(db,key,mode,case,target,timeout,stop,engine="cold"):
         db.execute("UPDATE segments SET state=? WHERE id=?",(state,sid))
 
 
-def run_parallel(mode,case,options,target,timeout,output,resume=False,engine="cold"):
+def run_parallel(mode,case,options,target,timeout,output,resume=False,engine="cold",evidence=False):
     if mode not in ("sweep","endurance") or not options or timeout<=0:
         raise ValueError("invalid parallel workload configuration")
     if engine not in ("cold","warm"):
@@ -284,6 +284,8 @@ def run_parallel(mode,case,options,target,timeout,output,resume=False,engine="co
         raise ValueError("sweep requires a supported case and 1..64 jobs")
     if mode=="endurance" and (len(options)!=1 or not math.isfinite(target) or target<=0):
         raise ValueError("endurance requires one worker option and a positive finite budget")
+    if evidence and (mode!="endurance" or engine!="warm" or case.id!="QD02" or case.profile!="quick"):
+        raise ValueError("job evidence requires fixed QD02 Quick warm endurance")
     output=Path(output)
     output.parent.mkdir(parents=True,exist_ok=True)
     path=output.with_suffix(output.suffix+".sqlite3")
@@ -302,6 +304,9 @@ def run_parallel(mode,case,options,target,timeout,output,resume=False,engine="co
     if manifest["id"]=="EN02":
         manifest["resource_sample_interval_s"]=SAMPLE_INTERVAL_S
         manifest["resource_monitor_method"]="psutil-compute-workers-batch-boundary-v2"
+    if evidence:
+        from .process_evidence import PROCESS_PROTOCOL,export_evidence
+        manifest["process_evidence_protocol"]=PROCESS_PROTOCOL
     with exclusive(path),stop_on_interrupt() as stop:
         db=open_journal(path,manifest,resume)
         try:
@@ -310,8 +315,14 @@ def run_parallel(mode,case,options,target,timeout,output,resume=False,engine="co
                 if stop[0]:
                     break
             summaries=[config_summary(db,key,mode,target) for key in options]
+            if evidence:
+                for key,row in zip(options,summaries):
+                    row["job_evidence"]=export_evidence(db,key,case,row)
             report={**manifest,"configurations":summaries}
-            save_json(report,output)
+            if evidence and len(dumps(report).encode())>7*1024**2:
+                for row in summaries:
+                    row["job_evidence"]={"state":"unavailable","reason":"trial_report_byte_limit"}
+            save_json(report,output,indent=None) if evidence else save_json(report,output)
         finally:
             db.close()
     return report

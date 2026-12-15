@@ -16,9 +16,27 @@ class ProtocolError(Exception):
     pass
 
 
+class TDSEWarmupError(ProtocolError):
+    """Retain numerical warmup evidence without exporting process identity."""
+    def __init__(self, warmup):
+        super().__init__("TDSE warmup validation failed")
+        self.warmup = warmup
+
+
 class WarmWorker:
-    def __init__(self,case,timeout,fixed=False):
+    def __init__(self,case,timeout,fixed=False,threads=1):
         self.case=case
+        if type(threads) is not int or threads < 1 or (not fixed and threads != 1):
+            raise ValueError("invalid warm worker thread policy")
+        if case.profile=="custom":
+            from .custom_tuning import custom_case
+            if not fixed or case.metadata()!=custom_case(case.id,case.parameters["n"],case.parameters.get("side")).metadata():
+                raise ValueError("invalid custom warm worker contract")
+        if case.profile=="custom-tdse":
+            from .tdse_tuning import reconstruct
+            if not fixed or case.metadata()!=reconstruct(case.parameters).metadata():
+                raise ValueError("invalid custom TDSE warm worker contract")
+        self.threads=threads
         self.timeout=timeout
         self.fixed=fixed
         self.messages=Queue()
@@ -28,7 +46,7 @@ class WarmWorker:
 
     def start(self):
         env=dict(os.environ)
-        env.update({key:"1" for key in THREAD_VARS})
+        env.update({key:str(self.threads) for key in THREAD_VARS})
         env.update(OMP_DYNAMIC="FALSE",MKL_DYNAMIC="FALSE")
         group=({"creationflags":subprocess.CREATE_NEW_PROCESS_GROUP}
                if os.name=="nt" else {"start_new_session":True})
@@ -36,6 +54,19 @@ class WarmWorker:
         cmd=[sys.executable,"-m","laserbench.warm_worker",self.case.id,self.case.profile]
         if self.fixed:
             cmd.append("--fixed")
+        if self.case.id in ("NM01","NM02","NM04"):
+            cmd.extend(["--threads",str(self.threads)])
+        if self.case.profile=="custom":
+            cmd.extend(["--custom-n",str(self.case.parameters["n"])])
+            if "side" in self.case.parameters:
+                cmd.extend(["--custom-side",str(self.case.parameters["side"])])
+        if self.case.profile=="custom-tdse":
+            params=self.case.parameters
+            cmd.extend(["--threads",str(self.threads),"--custom-n",str(params["n"]),
+                        "--tdse-bandwidth",str(params["bandwidth"]),"--tdse-duration",str(params["duration"]),
+                        "--tdse-method",params["method"]])
+            if "model" in params:
+                cmd.extend(["--tdse-model",params["model"],"--tdse-coupling",str(params["coupling"])])
         self.process=subprocess.Popen(
             cmd,
             env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
@@ -46,6 +77,16 @@ class WarmWorker:
         if ready.get("event")!="ready" or not isinstance(ready.get("warmup"),dict):
             raise ProtocolError("worker startup protocol")
         warmup=ready["warmup"]
+        if self.case.id in ("NM01","NM02","NM04") and (warmup.get("case")!=self.case.metadata() or
+                (warmup.get("native_observation") or {}).get("requested_threads")!=self.threads):
+            raise ProtocolError("hybrid warmup identity mismatch")
+        if self.case.profile=="custom-tdse":
+            from .tdse_tuning import sample
+            obs=warmup.get("native_observation") or {}
+            raw={**warmup,"requested_native_threads":self.threads,"requested_repeats":1,
+                 "requested_warmup":False}
+            if obs.get("requested_threads")!=self.threads or sample(self.case,raw,self.threads,warmup=False) is None:
+                raise TDSEWarmupError(warmup)
         if warmup.get("status")!="passed":
             raise ProtocolError("worker warmup failed")
         # A venv launcher can have a different PID from the actual interpreter.
@@ -85,7 +126,7 @@ class WarmWorker:
         return value
 
     def run(self,index):
-        case=get_case(self.case.id,self.case.profile,variant=None if self.fixed else index)
+        case=self.case if self.fixed else get_case(self.case.id,self.case.profile,variant=index)
         started=perf_counter()
         try:
             self.process.stdin.write(json.dumps({"variant":index})+"\n")
@@ -107,7 +148,7 @@ class WarmWorker:
         except (OSError,ValueError,ProtocolError):
             result={"status":"error","reason":"warm_worker_protocol_or_exit"}
             self.close(kill=True)
-        return {**result,"case":case.metadata(),"requested_native_threads":1,
+        return {**result,"case":case.metadata(),"requested_native_threads":self.threads,
                 "requested_repeats":1,"requested_warmup":False,
                 "worker_wall_s":perf_counter()-started,"timeout_s":self.timeout}
 
@@ -149,8 +190,8 @@ class WarmWorker:
 
 class WarmPool:
     """One reusable child per slot; no timed imports, no hidden retries."""
-    def __init__(self,case,workers,timeout,fixed=False):
-        self.workers=[WarmWorker(case,timeout,fixed=fixed) for _ in range(workers)]
+    def __init__(self,case,workers,timeout,fixed=False,threads=1):
+        self.workers=[WarmWorker(case,timeout,fixed=fixed,threads=threads) for _ in range(workers)]
         self.executor=None
         self.startup=None
 
@@ -169,7 +210,12 @@ class WarmPool:
                 w.close(kill=True)
             raise
 
-    def batch(self,ids):
+    def batch(self,ids,timeout=None):
+        if timeout is not None:
+            if timeout<=0:
+                raise ValueError("positive batch timeout required")
+            for w in self.workers:
+                w.timeout=timeout
         # Preserve the original batch barrier and fixed variant order.
         futures=[self.executor.submit(w.run,i) for w,i in zip(self.workers,ids)]
         return [f.result() for f in futures]

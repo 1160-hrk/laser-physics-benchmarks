@@ -1,0 +1,35 @@
+name: Pure Python participant Git adapter
+on:
+  pull_request:
+    paths:
+      - scripts/portable_git/**
+      - .github/workflows/python-git-adapter.yml
+permissions:
+  contents: read
+jobs:
+  parity:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.13"
+      - name: Install independently pinned pure wheels
+        run: |
+          python -m venv "$RUNNER_TEMP/adapter-env"
+          python -m pip download --only-binary=:all: --platform any --implementation py --abi none --python-version 3.12 --no-deps --require-hashes -r scripts/portable_git/requirements.txt -d "$RUNNER_TEMP/adapter-wheels"
+          "$RUNNER_TEMP/adapter-env/bin/python" -m pip install --no-index --find-links "$RUNNER_TEMP/adapter-wheels" --only-binary=:all: --require-hashes -r scripts/portable_git/requirements.txt
+          "$RUNNER_TEMP/adapter-env/bin/python" -m pip check
+      - name: Check real checkout parity and preflight
+        run: |
+          "$RUNNER_TEMP/adapter-env/bin/python" scripts/portable_git/check_adapter.py

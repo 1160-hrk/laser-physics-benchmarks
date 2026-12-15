@@ -1,0 +1,16 @@
+# Provision a new private managed database
+
+Use only a reviewed server checkout in a separately locked Linux server environment. This helper provisions an empty managed ranking database from the original reference ZIP and an already approved series policy. It does not authorize either input. It does not convert the populated local preview snapshot, copy old submissions, issue participant credentials, change Windows/WSL settings, or start a listener.
+
+1. On the authorized staging machine, first complete the disposable synthetic TLS and service checks. Use a dedicated non-root service account and a private Linux filesystem directory owned by that account (0700), not a Windows-mounted or removable filesystem.
+2. Privately copy the administrator-approved reference ZIP and series JSON to a separate private input directory. Use canonical absolute paths, single-link owned regular files (0600), and independent trusted expected SHA-256 digests. Do not calculate an expected hash from an untrusted replacement and then treat that as approval.
+3. Run under the dedicated service identity using the reviewed server virtual environment:
+
+       /opt/laserbench/.venv/bin/python /opt/laserbench/scripts/bootstrap_managed.py --db /var/lib/laserbench/ranking.sqlite3 --reference /var/lib/laserbench/inputs/reference.zip --reference-sha256 FULL_REFERENCE_SHA256 --reference-alias MACHINE_ALIAS --series /var/lib/laserbench/inputs/series.json --series-sha256 FULL_POLICY_SHA256
+
+   Replace the hashes and alias with the exact approved values. The destination directory must already exist; use an unused destination with no SQLite sidecars. The helper constructs and verifies a fresh empty managed database privately before exclusive publication. It never overwrites an existing destination. On ordinary failure before publication the temporary database is cleaned up. After an interrupted run or filesystem failure, inspect the destination and any temporary directory before retrying. This is a trusted cooperating-administrator operation, not a concurrent live migration.
+
+4. Review the returned reference, policy and contract hashes, zero participants/submissions/assigned aliases, and managed status. The database hash is at creation only, and changes as registrations are made. Preserve the approved original files separately. Verify the board and existing [readiness checks](staging_readiness.md) before starting a loopback staging service.
+5. Issue individual credentials and assign authorized aliases using the existing rank-admin operations. Transfer credentials privately. Do not import historical submissions until their owners have authorized the use and the original or explicitly reviewed derivative is available. Use rank-member or rank-client with explicit registration confirmation. Reconcile the new board against the retained local preview. Never restore the populated local-mode snapshot over the managed database.
+
+No network exposure, official scoring, unattended startup or host installation is performed. Keep the original local snapshot and its verified backup digest. See [managed deployment contract](ranking_deployment.md) and [operations](staging_operations.md) for transport and service requirements.
