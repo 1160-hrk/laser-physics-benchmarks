@@ -49,9 +49,16 @@ achieving at least 95% of the best confirmed median rate, **only** when
 the entire candidate grid and all selected confirmations are eligible
 and environment/CPU scope metadata are unchanged. This is a heuristic
 within tested candidates, not a statistical interval or global optimum.
-Known thread clamps can prevent a full recommendation. The raw partial
-results remain useful and should be interpreted with the native size
-map, rather than claiming the inaccessible count was tested.
+Stage 88 revision 2 probes the maximum single-process native request first
+for GEMM, eigensystems and TDSE. Only a numerically valid uniform lower
+OpenBLAS pool observation may reduce the native threads per process.
+The failed timing is never eligible. Retest the retained grid, including
+the observed ceiling, with exact requests. Process-only points retain
+the original logical CPU limit; FFT worker counts are unchanged. The
+Advisor reconstructs the ceiling from the failed raw job or TDSE startup
+evidence and independently checks the retained grid and confirmations.
+Missing, mixed, invalid or generic error evidence never justifies a cap.
+Raw partial results remain useful but do not yield recommendations.
 
 ## Run
 
