@@ -107,7 +107,7 @@ def render(report):
             "".join("<li>"+e(v)+"</li>" for v in report["limitations"])+"</ul></html>")
 
 
-def characterize(output, *, budget_s=900, worker_timeout_s=60, tiers=3,
+def characterize(output, *, budget_s=900, worker_timeout_s=60, tiers=3, dimensions=None,
                  cases=("NM04","NM01","NM02"), provenance=None,
                  execute=run_case, environment=metadata, scope=describe_cpu_scope,
                  available=cpu_limit, clock=perf_counter):
@@ -117,7 +117,17 @@ def characterize(output, *, budget_s=900, worker_timeout_s=60, tiers=3,
             or not cases or len(set(cases)) != len(cases)
             or any(c not in ("NM01","NM02","NM04") for c in cases)):
         raise ValueError("invalid native characterization plan")
-    plan = [custom_case(*p) for p in PLAN[:3*tiers] if p[0] in cases]
+    if dimensions is not None and (not dimensions or len(set(dimensions)) != len(dimensions)
+            or any(type(n) is not int or n < 1 for n in dimensions)):
+        raise ValueError("invalid native dimensions")
+    selected = [(i,p) for i,p in enumerate(PLAN[:3*tiers])
+                if p[0] in cases and (dimensions is None or p[1] in dimensions)]
+    if not selected or (dimensions is not None and set(dimensions) != {p[1] for _,p in selected}):
+        raise ValueError("dimensions must select existing fixed cases")
+    plan = [custom_case(*p) for _,p in selected]
+    # Higher fixed tiers have larger setup, warmup and compute costs. These
+    # are budget weights only; neither case identity nor trial scope changes.
+    weights = [2**(i//3) for i,_ in selected]
     env = environment()
     limit = available()
     initial = grid(limit, env.get("physical_cpus"))
@@ -127,6 +137,7 @@ def characterize(output, *, budget_s=900, worker_timeout_s=60, tiers=3,
               "environment":env,"cpu_scope":scope(),"provenance":provenance,
               "budget_s":budget_s,"worker_timeout_s":worker_timeout_s,
               "initial_grid":initial,"state":"running","points":[],
+              "point_budget_policy":"tier-weighted-carryover-v1",
               "limitations":[
                   "Synthetic complex128 inputs; exact tested sizes only.",
                   "Fixed common size plan. Memory skips are not zero scores.",
@@ -134,7 +145,7 @@ def characterize(output, *, budget_s=900, worker_timeout_s=60, tiers=3,
                   "Three independent confirmation samples per finalist; screen values never enter recommendation.",
                   "Smallest confirmed count at 95% of best confirmed reciprocal latency; not a global optimum.",
                   "CPU-time equivalents include all process threads and do not prove effective FFT concurrency.",
-                  "Wall budget is best effort; subprocess cleanup, metadata and output overhead may extend it.",
+                  "Wall budget uses fixed tier weights (1,2,4,8); unused time rolls forward. Subprocess cleanup and reporting may extend it.",
                   "No library replacement, ranking submission, or system setting changes."]}
     for case in plan:
         report["points"].append({"case":case.metadata(),"state":"not_started",
@@ -152,8 +163,11 @@ def characterize(output, *, budget_s=900, worker_timeout_s=60, tiers=3,
             remaining = deadline-clock()
             if remaining < 1:
                 break
-            # Share remaining time across unstarted sizes; unused time rolls forward.
-            until = min(deadline, clock()+remaining/(len(plan)-i))
+            # Reserve proportionally more time for larger fixed tiers.
+            # Recompute from actual elapsed wall time, never granted slots.
+            allocation = remaining*weights[i]/sum(weights[i:])
+            until = min(deadline, clock()+allocation)
+            point["allocated_budget_s"] = allocation
             point["state"] = "running"
             point["candidate_limit"] = limit
 
