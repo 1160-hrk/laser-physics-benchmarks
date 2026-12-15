@@ -113,3 +113,11 @@ adaptive series. The 25-metric full adaptive plan is not a calibrated
 ten-minute default. A shorter contract needs implementation and new
 hardware tests, and current measurement audit branches need review/CI.
 This document does not authorize live deployment or certify a release.
+
+## Optional combined distribution (Stage 92)
+
+The [private release kit](lab_release_kit.md) assembles two separately reviewed
+platform ZIPs without changing the Participant v4 measurement or ranking
+contract. Ordinary users may continue to use the original standard package.
+Advanced diagnostics remain optional and local-only. All acceptance gates
+above remain explicit; assembly and CI do not authorize deployment.
