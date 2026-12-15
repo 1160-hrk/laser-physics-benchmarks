@@ -167,3 +167,39 @@ are appropriate when a decision is consequential.
 This is analysis-only; no changes to measurement algorithms, time
 budgets, validation gates, scored workload guidance, or participant v4.
 Automatically allocating extra trials is a separate future change.
+
+## Stage 91: exact workload explorer
+
+The generated HTML opens with an offline, interactive workload explorer.
+Choose a workload family, objective (single-job latency, independent-job
+throughput, or logical memory bandwidth), then an exact tested size and
+method/contract. The size control deliberately lists measured combinations
+rather than accepting arbitrary dimensions. Different FFT APIs, fixed TDSE
+models/methods, and source contracts remain separate. Selecting a combination
+without evidence displays no recommendation.
+
+For each exact contract, rows are ordered by the original practical
+configuration's observed performance. The relative practical rate uses
+reciprocal latency for time objectives and the measured rate otherwise.
+The original fastest confirmed setting is shown separately. Equal observed
+practical values are identified as ties; repeated aliases have no assigned
+machine choice or relative rate. A single eligible machine is not a
+cross-machine recommendation. The fastest-setting repeat separation is
+descriptive and is not a confidence interval for the practical ranking.
+Every row links through its comparison to the full raw-validated evidence,
+including the exact comparison contract, commit and observed repeat values.
+
+Reported installed RAM is context only, not evidence that the user's
+problem fits or that the machine is currently free. FFT kernels do not
+predict the performance of an entire OPO, soliton or nonlinear propagation
+model; synthetic TDSE and other workloads likewise do not predict arbitrary
+research codes. No automatic extrapolation, resource admission, overall
+score, ranking-server access, or execution of suggested configurations.
+
+The HTML is self-contained, works locally without a server, and uses a CSP
+hash for the fixed inline filter script. It sends no data over the network.
+When JavaScript is unavailable, all comparisons remain readable and the
+original full evidence sections remain present. This changes the Advisor
+HTML presentation only: measurements, comparison groups, numerical
+validation, JSON contract, practical settings, participant v4 and rankings
+are unchanged.
