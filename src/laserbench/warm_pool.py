@@ -16,6 +16,13 @@ class ProtocolError(Exception):
     pass
 
 
+class TDSEWarmupError(ProtocolError):
+    """Retain numerical warmup evidence without exporting process identity."""
+    def __init__(self, warmup):
+        super().__init__("TDSE warmup validation failed")
+        self.warmup = warmup
+
+
 class WarmWorker:
     def __init__(self,case,timeout,fixed=False,threads=1):
         self.case=case
@@ -79,7 +86,7 @@ class WarmWorker:
             raw={**warmup,"requested_native_threads":self.threads,"requested_repeats":1,
                  "requested_warmup":False}
             if obs.get("requested_threads")!=self.threads or sample(self.case,raw,self.threads,warmup=False) is None:
-                raise ProtocolError("TDSE warmup validation failed")
+                raise TDSEWarmupError(warmup)
         if warmup.get("status")!="passed":
             raise ProtocolError("worker warmup failed")
         # A venv launcher can have a different PID from the actual interpreter.

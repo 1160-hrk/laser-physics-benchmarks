@@ -13,7 +13,7 @@ from .hybrid_capacity import grid as candidate_grid, finalists, available_memory
 from .parallel import cpu_limit, WORKER_HEADROOM
 from .runner import save_json
 from .tdse_tuning import tdse_case, sample as tdse_sample
-from .warm_pool import WarmPool, ProtocolError
+from .warm_pool import WarmPool, ProtocolError, TDSEWarmupError
 
 KINDS=("gemm","eigh","fft","tdse")
 REPEATS=3
@@ -102,11 +102,84 @@ def measure(case,p,t,seconds,timeout,journal,*,cpu,memory=available_memory,
                                       jobs_per_s=result["valid_jobs"]/result["active_s"])
                     else:
                         result.update(state="timeout",reason="trial_wall_budget")
+    except TDSEWarmupError as exc:
+        result.update(state="error",reason="tdse_warmup_validation",jobs_per_s=None,
+                      startup_failure=exc.warmup)
     except (OSError,TimeoutError,ProtocolError,MemoryError) as exc:
         result.update(state="error",reason=type(exc).__name__,jobs_per_s=None)
     finally:
         result["wall_s"]=max(0.,clock()-start)
     return result
+
+
+def clamp_candidate(case, row, requested):
+    """A numerically valid, uniformly clamped OpenBLAS job suggests a retest.
+    
+    Removing the control mismatch on a copy is ONLY for diagnosing the
+    numerical gate. The original job never qualifies for a throughput rate.
+    """
+    if not isinstance(row, dict):
+        return requested
+    if case.id not in ("NM01", "NM02") and case.profile != "custom-tdse":
+        return requested
+    obs = row.get("native_observation") or {}
+    pools = row.get("native_threadpools")
+    if (not isinstance(obs, dict) or obs.get("pool_observation") != "reported_mismatch"
+            or obs.get("requested_threads") != requested
+            or not isinstance(pools, list) or not pools):
+        return requested
+    if not all(isinstance(p, dict) and p.get("user_api") == "blas"
+               and p.get("internal_api") == "openblas"
+               and type(p.get("num_threads")) is int
+               and 1 <= p["num_threads"] < requested for p in pools):
+        return requested
+    counts = {p["num_threads"] for p in pools}
+    if len(counts) != 1:
+        return requested
+    normalized = {**row, "native_observation": {**obs, "pool_observation": "reported_match"}}
+    try:
+        return next(iter(counts)) if valid_job(case, normalized, requested) else requested
+    except (KeyError, TypeError, ValueError):
+        return requested
+
+
+def observed_cap(case, raw, requested, journal):
+    """Infer only from the maximum single-process probe; never from a timeout."""
+    if (raw.get("processes") != 1 or raw.get("threads_per_process") != requested
+            or raw.get("jobs_per_s") is not None):
+        return requested
+    if (case.profile == "custom-tdse" and raw.get("state") == "error"
+            and raw.get("reason") == "tdse_warmup_validation"):
+        warmup = raw.get("startup_failure")
+        if not isinstance(warmup, dict):
+            return requested
+        row = {**warmup, "requested_native_threads": requested,
+               "requested_repeats": 1, "requested_warmup": False}
+        return clamp_candidate(case, row, requested)
+    if (case.id not in ("NM01", "NM02") or raw.get("state") != "invalid"
+            or raw.get("reason") != "job_validation_or_control"
+            or raw.get("attempted_jobs") != 1 or raw.get("valid_jobs") != 0
+            or raw.get("batches") != 1):
+        return requested
+    try:
+        with Path(journal).open(encoding="utf-8") as f:
+            batch = json.loads(f.readline())
+            if f.read(1):
+                return requested
+        if (batch.get("first_job") != 0 or not positive(batch.get("elapsed_s"))
+                or batch.get("elapsed_s") != raw.get("active_s")
+                or not isinstance(batch.get("jobs"), list) or len(batch["jobs"]) != 1):
+            return requested
+        row = batch["jobs"][0]
+        return clamp_candidate(case, row, requested)
+    except (OSError, ValueError, TypeError, AttributeError):
+        return requested
+
+
+def capped_grid(points, cap):
+    """Cap only native threads per process, not total CPU capacity."""
+    return sorted({(p, min(t, cap)) for p, t in points},
+                  key=lambda pt: (pt != (1, 1), -(pt[0]*pt[1]), pt[1], pt[0]))
 
 
 def rate(case,row,pt,seconds,journal):
@@ -209,7 +282,7 @@ def characterize(output,*,tiers=2,kinds=KINDS,budget_s=1800,trial_timeout_s=60,
     initial_scope=scope()
     root=Path(output)
     root.mkdir(parents=True,exist_ok=False)
-    report={"kind":"hybrid-size-map","revision":1,"scored":False,
+    report={"kind":"hybrid-size-map","revision":2,"scored":False,
             "protocol":"warm-fixed-input-batch-wall-v2","environment":env,
             "cpu_scope":initial_scope,"cpu_limit":cpu,"provenance":provenance,
             "budget_s":budget_s,"trial_timeout_s":trial_timeout_s,
@@ -226,7 +299,7 @@ def characterize(output,*,tiers=2,kinds=KINDS,budget_s=1800,trial_timeout_s=60,
                 "Aggregate memory estimate includes 384 MiB headroom per worker, not a peak-RSS guarantee.",
                 "Grid samples process-only, thread-only and mixed settings; no global optimum.",
                 "Three confirmation trials; practical choice minimizes requested P×T then P then T within 95% of best confirmed rate.",
-                "Requested counts are not verified active concurrency; known clamped counts are not substituted and may leave a partial grid.",
+                "Requested counts are not verified active concurrency. A numerical OpenBLAS clamp observation may reduce the per-process thread grid; every retained setting is measured exactly.",
                 "No ranking, uploads, dependency or system changes."]}
     start=clock()
     deadline=start+budget_s
@@ -244,8 +317,9 @@ def characterize(output,*,tiers=2,kinds=KINDS,budget_s=1800,trial_timeout_s=60,
             limit=min(cpu,memory()//2//(case.estimated_bytes+WORKER_HEADROOM))
             # Put serial and high-occupancy endpoints before the rest.
             pts=candidate_grid(cpu,env.get("physical_cpus"),limit)
-            pts=sorted(pts,key=lambda pt:(pt!=(1,1),-(pt[0]*pt[1]),pt[1],pt[0]))
+            pts=capped_grid(pts,cpu)
             point["grid"]=[list(pt) for pt in pts]
+            point["thread_cap"]=cpu
             point["initial_memory_worker_limit"]=limit
             point["state"]="running"
 
@@ -272,7 +346,23 @@ def characterize(output,*,tiers=2,kinds=KINDS,budget_s=1800,trial_timeout_s=60,
             screen_until=clock()+max(0.,until-clock())*.5
             original_until=until
             until=screen_until
+            tested=set()
+            probe=(1,cpu)
+            if probe in pts and (case.id in ("NM01","NM02") or case.profile=="custom-tdse"):
+                v=trial(probe,"screen",1,screen_s,len(pts))
+                if point["trials"]:
+                    tested.add(probe)
+                    if positive(v):
+                        rates[probe]=v
+                    evidence=point["trials"][-1]
+                    raw=json.loads((root/evidence["file"]).read_text(encoding="utf-8"))
+                    cap=observed_cap(case,raw,cpu,root/evidence["journal"])
+                    point["thread_cap"]=cap
+                    pts=capped_grid(pts,cap)
+                    point["grid"]=[list(pt) for pt in pts]
             for j,pt in enumerate(pts):
+                if pt in tested:
+                    continue
                 if clock()>=until:
                     break
                 v=trial(pt,"screen",1,screen_s,len(pts)-j)

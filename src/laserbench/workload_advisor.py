@@ -301,6 +301,18 @@ def hybrid_rows(root,r,p):
         raise ValueError("hybrid scope or protocol mismatch")
     grid=hybrid_map.candidate_grid(r["cpu_limit"],r["environment"]["physical_cpus"],
                                   p["initial_memory_worker_limit"])
+    if r["revision"]==2:
+        cap=r["cpu_limit"]
+        probe=(1,cap)
+        extra=set()
+        if probe in grid and (c.id in ("NM01","NM02") or c.profile=="custom-tdse"):
+            t=next(t for t in p["trials"] if t["phase"]=="screen" and key(t)==probe)
+            cap=hybrid_map.observed_cap(c,load(root,t["file"]),cap,read(root,t["journal"]))
+            if cap<r["cpu_limit"]:
+                extra.add(probe)
+        grid=hybrid_map.capped_grid(grid,cap)
+        if p.get("thread_cap")!=cap or set(screens)!=set(grid)|extra:
+            raise ValueError("unverified hybrid cap or unexpected screen")
     valid={n:v for n,v in screens.items() if positive(v)}
     selected=hybrid_map.finalists(valid)
     if valid:
@@ -338,7 +350,7 @@ def ingest(label,root,source_id):
         raise ValueError("select one diagnostic result directory")
     r=load(root,names[0])
     kind=r.get("kind")
-    if FILES.get(kind)!=names[0] or r.get("revision") not in ((1,2) if kind=="fft-shape-diagnostic" else (1,)):
+    if FILES.get(kind)!=names[0] or r.get("revision") not in ((1,2) if kind in ("fft-shape-diagnostic","hybrid-size-map") else (1,)):
         raise ValueError("unsupported diagnostic protocol")
     info=provenance(r)
     source={"id":source_id,"alias":label,"kind":kind,"state":r["state"],
