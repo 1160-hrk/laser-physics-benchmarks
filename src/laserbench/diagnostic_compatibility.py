@@ -27,11 +27,12 @@ def reviewed_scope(row):
     c = w.get("case") or {}
     params = c.get("parameters") or {}
     if row["kind"] == "native-size-map":
-        return (c.get("id") == "NM01" and c.get("profile") == "custom"
+        return (row.get("source_revision")==1 and c.get("id") == "NM01" and c.get("profile") == "custom"
                 and params.get("n") == 4096
                 and row["metric"] == "single-job compute latency"
                 and row["unit"] == "s" and row["higher_is_better"] is False)
     if (row["kind"] != "hybrid-size-map"
+            or row.get("source_revision")!=(1 if p["commit"]==STAGE87 else 2)
             or w.get("protocol") != "warm-fixed-input-batch-wall-v2"
             or w.get("screen_seconds") != 1 or w.get("confirm_seconds") != 3
             or row["metric"] != "warm validated job throughput"
