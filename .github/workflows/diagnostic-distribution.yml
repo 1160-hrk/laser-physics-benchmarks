@@ -5,6 +5,8 @@ on:
       - 'scripts/diagnostic_launcher.py'
       - 'scripts/build_diagnostic_distribution.py'
       - 'tests/test_diagnostic_distribution.py'
+      - 'scripts/build_lab_release_kit.py'
+      - 'tests/test_lab_release_kit.py'
       - '.github/workflows/diagnostic-distribution.yml'
   workflow_dispatch:
 permissions:
