@@ -14,6 +14,7 @@ class IntegratedDiagnosticsTests(unittest.TestCase):
         plan=make_plan("focused")
         self.assertEqual([p["stage"] for p in plan],["native","fft","memory"])
         self.assertEqual(allocate(885,plan),354)
+        self.assertEqual(allocate(3585,make_plan("full")),1091)
         self.assertEqual(allocate(90,plan),30)
         self.assertEqual(allocate(29.9,plan),None)
         self.assertEqual(allocate(8000,make_plan("focused",["fft"])),3600)
