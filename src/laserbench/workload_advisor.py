@@ -17,6 +17,7 @@ from .tdse_tuning import reconstruct
 from .workload_guidance import choose
 from .diagnostic_compatibility import comparison_contract, validate_policy
 from .diagnostic_repeatability import repeatability, group_separation, POLICY as REPEATABILITY_POLICY
+from .advisor_explorer import render_explorer, EXPLORER_CSP, EXPLORER_CSS
 
 FILES={"native-size-map":"native-map.json","blas-environment-map":"blas-map.json",
        "fft-shape-diagnostic":"fft-diagnostic.json","memory-working-set-map":"memory-map.json",
@@ -571,7 +572,7 @@ def render(report):
             [(x["backend"],x["source_id"],fmt(x["fastest"],"s"),fmt(x["practical"],"s"))
              for x in g["options"]]))
     sections=[]
-    for g in report["comparisons"]:
+    for i,g in enumerate(report["comparisons"],1):
         c=g["contract"]
         w=c["workload"]
         if "case" in w:
@@ -589,7 +590,7 @@ def render(report):
         source_label=("reviewed source set "+review["policy"]+" ("+
                       ", ".join(v[:12] for v in review["commits"])+")" if review else
                       "commit "+c["provenance"]["commit"][:12])
-        sections.append("<section><h3>"+e(c["metric"]+" — "+title)+"</h3><p>Best observed system: "+
+        sections.append(f'<section id="evidence-{i}"><h3>'+e(c["metric"]+" — "+title)+"</h3><p>Best observed system: "+
                         e(g["best_observed_alias"] or "not assigned")+" · "+e(source_label)+
                         " · runtime "+e(c["provenance"]["runtime_profile"])+"</p>"+
                         "<p>Repeat separation: "+e(g.get("repeatability_separation","unavailable").replace("_"," "))+"</p>"+
@@ -597,14 +598,14 @@ def render(report):
                         "<details><summary>All observed repeat evidence and near-best alternatives</summary>"+
                         "".join(repeat_details(m,c["unit"]) for m in g["members"])+"</details></section>")
     return ("<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
-            "<meta http-equiv='Content-Security-Policy' content=\"default-src 'none'; style-src 'unsafe-inline'\">"
+            "<meta http-equiv='Content-Security-Policy' content=\"default-src 'none'; style-src 'unsafe-inline'; script-src "+EXPLORER_CSP+"\">"
             "<title>LaserBench Workload Advisor</title><style>body{font:15px system-ui;max-width:1180px;margin:2rem auto;padding:0 1rem}"
             "table{border-collapse:collapse;width:100%;margin-bottom:1rem}td,th{text-align:left;padding:.5rem;border-bottom:1px solid #ccc}"
-            "h3{overflow-wrap:anywhere}section{margin:2rem 0}td{overflow-wrap:anywhere}</style>"
+            "h3{overflow-wrap:anywhere}section{margin:2rem 0}td{overflow-wrap:anywhere}"+EXPLORER_CSS+"</style>"
             "<h1>LaserBench Workload Advisor — unranked</h1><p>System-level evidence for exact tested workloads only.</p>"
             "<p>Comparison policy: "+e(report.get("compatibility_policy") or "strict same commit")+"</p>"+
             "<p>Repeat ranges describe observations only; they are not confidence intervals. The practical choice remains the original median-based policy.</p>"+
-            "<h2>Coverage</h2>"+coverage+"<h2>Excluded points</h2>"+excluded+
+            render_explorer(report)+"<h2>Coverage</h2>"+coverage+"<h2>Excluded points</h2>"+excluded+
             "<h2>Local backend comparisons</h2>"+("".join(backend_sections) or "<p>No comparable backend alternatives.</p>")+
             "<h2>Measured workload comparisons</h2>"+
             ("".join(sections) or "<p>No eligible complete points.</p>")+
