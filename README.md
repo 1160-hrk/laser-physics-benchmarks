@@ -4,17 +4,19 @@ Reproducible scientific computing benchmarks for laser physics, nonlinear optics
 
 ## Status and current release target
 
-Development preview. The first lab release targets the twelve-metric participant v3 benchmark, with an approximately ten-minute measurement and local report after environment setup. It covers scientific computation, native parallel kernels, independent-job process throughput, and memory bandwidth. Measured recommendations are workload-specific. Numerical validation precedes scoring.
+Private laboratory preview candidate. The normal participant workflow uses the twelve-metric Participant v4 measurement contract, with a target of approximately ten minutes to the local report after environment setup. It covers scientific computing, native parallel kernels, independent-job throughput and logical memory bandwidth. Numerical validation precedes ranking, and recommendations apply only to tested workloads and settings.
 
-The short participant pipeline, new ranking series, private distribution builder and offline evidence review are implemented as development candidates. Physical v3 calibration, reviewed reference selection, clean-machine distribution checks and actual lab-network acceptance remain required. No official hardware scores or public participant ZIP release yet.
+A separate opt-in diagnostic suite provides Focused/Full size maps and an offline Workload Advisor, including independent repeat ranges and exact-workload comparisons. Diagnostic evidence is unranked and must not initialize or update the participant score series.
 
-See the [lab participant MVP](docs/lab_participant_mvp.md), [measurement contract](docs/participant_pilot.md) and [ranking and distribution](docs/participant_ranking.md).
+See the [lab participant MVP](docs/lab_participant_mvp.md), [v4 measurement changes](docs/participant_native_capacity.md), [ranking and distribution](docs/participant_ranking.md), [optional combined kit](docs/lab_release_kit.md) and [integration review](docs/lab_preview_v4_integration.md). Historical v3 development documents describe earlier contracts; do not use their measurement archives to seed v4.
 
-## Intended participant workflow
+## Participant workflow
 
-Download the administrator-provided platform ZIP, extract the entire archive, and double-click Start LaserBench. Initial environment provisioning is automated and timed separately. The measurement and local report are available without a ranking-server connection once dependencies are provisioned. Review the report, then optionally submit to the configured lab ranking service. View Rankings and Register Saved Results do not require remeasurement.
+Download the administrator-provided private ZIP matching Windows x64 or macOS arm64, extract the entire archive, and double-click Start LaserBench. First-time provisioning may need internet access and is separate from the measurement target. Enter a non-personal machine alias and START. Review the local report; submit only after explicit REGISTER consent on the authorized lab network. View Rankings and Register Saved Results do not require remeasurement.
 
-The private platform ZIPs are not yet accepted for release. Do not bypass operating-system security warnings or use an unreviewed measurement commit.
+If supplied, the separate LaserBench Diagnostics folder can be used for advanced local analysis. Focused and Full have 15- and 60-minute target budgets, respectively, not guaranteed runtimes. Do not run the standard and diagnostic tests simultaneously.
+
+Configured lab ZIPs and deployment information are private; the public repository contains source and generic instructions only. Do not bypass operating-system security warnings or silently substitute the current source branch for the approved measurement commit. The candidate is not a public release or authorization to change a live ranking service.
 
 ## Developer and calibration commands
 
