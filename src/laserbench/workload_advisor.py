@@ -535,8 +535,8 @@ def assemble(inputs, *, compatibility=None):
 def render(report):
     e=lambda v:escape(str(v),quote=True)
     def table(head,rows):
-        return "<table><thead><tr>"+"".join("<th>"+e(x)+"</th>" for x in head)+"</tr></thead><tbody>"+\
-            "".join("<tr>"+"".join("<td>"+e(x)+"</td>" for x in r)+"</tr>" for r in rows)+"</tbody></table>"
+        return "<div class='table-scroll'><table><thead><tr>"+"".join("<th>"+e(x)+"</th>" for x in head)+"</tr></thead><tbody>"+\
+            "".join("<tr>"+"".join("<td>"+e(x)+"</td>" for x in r)+"</tr>" for r in rows)+"</tbody></table></div>"
     def fmt(s,unit):
         return f"{s['value']:.5g} {unit}; "+", ".join(f"{k}={v}" for k,v in s.items() if k not in ("value","cpu_equivalent"))
     def repfmt(m,unit):
@@ -598,12 +598,12 @@ def render(report):
                         "<details><summary>Exact comparison contract and provenance</summary><pre style='white-space:pre-wrap;overflow-wrap:anywhere'>"+
                         e(json.dumps(c,indent=2,ensure_ascii=True))+"</pre></details>"+
                         "<details><summary>All observed repeat evidence and near-best alternatives</summary>"+
-                        "".join(repeat_details(m,c["unit"]) for m in g["members"])+"</details></section>")
+                        "".join(repeat_details(m,c["unit"]) for m in g["members"])+"</details><p><a href=\"#workload-explorer\">Back to workload explorer</a></p></section>")
     return ("<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
             "<meta http-equiv='Content-Security-Policy' content=\"default-src 'none'; style-src 'unsafe-inline'; script-src "+EXPLORER_CSP+"\">"
             "<title>LaserBench Workload Advisor</title><style>body{font:15px system-ui;max-width:1180px;margin:2rem auto;padding:0 1rem}"
             "table{border-collapse:collapse;width:100%;margin-bottom:1rem}td,th{text-align:left;padding:.5rem;border-bottom:1px solid #ccc}"
-            "h3{overflow-wrap:anywhere}section{margin:2rem 0}td{overflow-wrap:anywhere}"+EXPLORER_CSS+"</style>"
+            "h3{overflow-wrap:anywhere}section{margin:2rem 0}td{overflow-wrap:anywhere}.table-scroll{max-width:100%;overflow-x:auto}"+EXPLORER_CSS+"</style>"
             "<h1>LaserBench Workload Advisor — unranked</h1><p>System-level evidence for exact tested workloads only.</p>"
             "<p>Comparison policy: "+e(report.get("compatibility_policy") or "strict same commit")+"</p>"+
             "<p>Repeat ranges describe observations only; they are not confidence intervals. The practical choice remains the original median-based policy.</p>"+
