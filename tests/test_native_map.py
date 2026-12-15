@@ -72,6 +72,33 @@ class NativeMapTests(unittest.TestCase):
             self.assertTrue(all(p["recommendation"] is None for p in r["points"]))
             self.assertLessEqual(t[0],30.)
 
+    def test_large_tier_budget_and_targeted_retry(self):
+        tick=[0.]
+        def execute(c, *, threads, timeout, **kw):
+            # Slow serial GEMM at tier 3: two runs plus process overhead.
+            cost=49. if c.parameters["n"]==4096 and threads==1 else 7.
+            tick[0]+=min(cost,timeout)
+            if cost>timeout:
+                return {"status":"timeout"}
+            return fixture(c,threads)
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)/"result"
+            r=characterize(root,tiers=3,cases=("NM01",),budget_s=450,
+                execute=execute,environment=lambda:{"physical_cpus":2},
+                scope=lambda:{},available=lambda:2,clock=lambda:tick[0])
+            self.assertEqual(r["state"],"completed")
+            self.assertGreater(r["points"][-1]["allocated_budget_s"],
+                               r["points"][0]["allocated_budget_s"])
+            self.assertLessEqual(tick[0],450.)
+        with tempfile.TemporaryDirectory() as tmp:
+            r=characterize(Path(tmp)/"target",tiers=3,cases=("NM01",),
+                dimensions=[4096],execute=lambda c,threads,**kw:fixture(c,threads),
+                environment=lambda:{"physical_cpus":2},scope=lambda:{},available=lambda:2)
+            self.assertEqual([p["case"]["parameters"]["n"] for p in r["points"]],[4096])
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(ValueError):
+                characterize(Path(tmp)/"bad",tiers=1,cases=("NM01",),dimensions=[4096])
+
     def test_real_small_fft(self):
         c = custom_case("NM04",64,16)
         row = run_case(c,repeats=1,threads=1,timeout=30,warmup=True)
