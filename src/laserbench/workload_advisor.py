@@ -15,6 +15,7 @@ from .memory_capacity import bandwidth_metric
 from .runner import save_json
 from .tdse_tuning import reconstruct
 from .workload_guidance import choose
+from .diagnostic_compatibility import comparison_contract, validate_policy
 
 FILES={"native-size-map":"native-map.json","blas-environment-map":"blas-map.json",
        "fft-shape-diagnostic":"fft-diagnostic.json","memory-working-set-map":"memory-map.json",
@@ -354,6 +355,7 @@ def ingest(label,root,source_id):
         raise ValueError("unsupported diagnostic protocol")
     info=provenance(r)
     source={"id":source_id,"alias":label,"kind":kind,"state":r["state"],
+            "source_revision":r["revision"],
             "report_sha256":sha256(read(root,names[0]).read_bytes()).hexdigest(),
             "machine":{k:r["environment"][k] for k in MACHINE},
             "provenance":info,"cpu_scope":r["cpu_scope"],"coverage":[]}
@@ -378,13 +380,66 @@ def ingest(label,root,source_id):
         for v in rows:
             if not v["settings"] or not all(positive(s.get("value")) for s in v["settings"]):
                 raise ValueError("invalid derived rate")
-            v.update(source_id=source_id,alias=label,kind=kind,provenance=info)
+            v.update(source_id=source_id,alias=label,kind=kind,provenance=info,
+                     source_revision=r["revision"])
             v["fastest"]=min(v["settings"],key=lambda s:-s["value"] if v["higher_is_better"] else s["value"])
             results.append(v)
     return source,results
 
 
-def assemble(inputs):
+def suite_sources(root):
+    """Expand only accepted stages from an intact, stable integrated suite.
+    
+    Revalidate each stage header and the recorded report digest; raw
+    evidence is still replayed by ingest when assembling the advisor.
+    """
+    root=Path(root)
+    if root.is_symlink() or not root.is_dir():
+        raise ValueError("invalid integrated diagnostics directory")
+    report=load(root,"diagnostics.json")
+    if (report.get("kind")!="integrated-diagnostics" or report.get("revision")!=1
+            or report.get("advisor",{}).get("state")!="written"
+            or report.get("cpu_scope_after")!=report.get("cpu_scope")):
+        raise ValueError("integrated suite is not eligible")
+    info=provenance(report)
+    alias=report["alias"]
+    advisor_root=root/"advisor"
+    if advisor_root.is_symlink():
+        raise ValueError("invalid integrated advisor directory")
+    saved=load(advisor_root,"workload-advisor.json")
+    names={"native":"native-size-map","fft":"fft-shape-diagnostic",
+           "memory":"memory-working-set-map","quantum":"quantum-size-map",
+           "hybrid":"hybrid-size-map"}
+    accepted=[]
+    seen=set()
+    for stage in report["stages"]:
+        name=stage["stage"]
+        if name not in names or name in seen:
+            raise ValueError("invalid suite stage plan")
+        seen.add(name)
+        if stage["state"] not in ("completed","partial"):
+            continue
+        path=root/name
+        if path.is_symlink() or not path.is_dir():
+            raise ValueError("invalid suite stage directory")
+        kind=names[name]
+        stage_report=load(path,FILES[kind])
+        if (stage_report.get("kind")!=kind or provenance(stage_report)!=info
+                or stage_report["cpu_scope"]!=report["cpu_scope"]
+                or any(stage_report["environment"].get(k)!=report["environment"].get(k) for k in MACHINE)):
+            raise ValueError("suite and stage provenance mismatch")
+        digest=sha256(read(path,FILES[kind]).read_bytes()).hexdigest()
+        refs=[v for v in saved["sources"] if v["kind"]==kind and v["alias"]==alias]
+        if len(refs)!=1 or refs[0]["report_sha256"]!=digest:
+            raise ValueError("suite stage digest mismatch")
+        accepted.append((alias,path))
+    if not accepted or len(accepted)!=len(saved["sources"]):
+        raise ValueError("suite stage coverage mismatch")
+    return accepted
+
+
+def assemble(inputs, *, compatibility=None):
+    validate_policy(compatibility)
     sources=[]
     rows=[]
     for i,(label,root) in enumerate(inputs,1):
@@ -393,14 +448,19 @@ def assemble(inputs):
         rows.extend(rr)
     if not sources:
         raise ValueError("at least one source is required")
+    if compatibility is not None:
+        # A repair must not silently change the machine/environment scope
+        # represented by an alias. This is a consistency check, not identity
+        # authentication. The strict legacy mode retains its original rules.
+        machines={}
+        for src in sources:
+            fingerprint=canonical({"machine":src["machine"],"cpu_scope":src["cpu_scope"]})
+            if src["alias"] in machines and machines[src["alias"]]!=fingerprint:
+                raise ValueError("inconsistent machine or CPU scope for repair alias")
+            machines[src["alias"]]=fingerprint
     groups=defaultdict(list)
     for r in rows:
-        # Software version, exact workload, timing objective and source lock
-        # must match. Platform-specific builds can still differ: this is a
-        # system comparison, not a CPU-only or controlled backend estimate.
-        k={k:r[k] for k in ("kind","workload","metric","unit","higher_is_better","provenance")}
-        if r["kind"]=="blas-environment-map":
-            k["backend_family"]=r["backend_family"]
+        k=comparison_contract(r,compatibility)
         groups[canonical(k)].append(r)
     comparisons=[]
     for key,members in sorted(groups.items()):
@@ -439,12 +499,15 @@ def assemble(inputs):
                          "backend_evidence":v.get("backend_evidence") or v.get("fft_build")}
                          for b,v in members],"fastest_observed_backend":best[0] if unique else None,
                          "reason":None if unique else "multiple runs of one backend; select a run explicitly"})
-    return {"kind":"workload-advisor","revision":1,"scored":False,"sources":sources,
+    return {"kind":"workload-advisor","revision":2 if compatibility else 1,
+            "compatibility_policy":compatibility,"scored":False,"sources":sources,
             "comparisons":comparisons,"local_backend_comparisons":backends,"limitations":[
                 "Only explicitly supplied, locally trusted diagnostic directories; not an archive security validator.",
                 "Revalidated raw confirmation evidence, not authenticated measurements; aliases do not prove machine identity.",
                 "Eligible complete points only; partial points are excluded, not scored as zero.",
-                "Exact workload, numerical package versions, Python version, commit and source lock groups; no interpolation.",
+                ("Exact workload, versions and source lock; only explicitly reviewed repair contracts may group distinct commits. "
+                 "Search coverage and trial order can differ; no assertion of identical performance or global optimum."
+                 if compatibility else "Exact workload, numerical package versions, Python version, commit and source lock groups; no interpolation."),
                 "Different OS, native library builds, CPU requests and search coverage remain system-level confounders.",
                 "Best observed system among supplied eligible runs, not a global hardware or algorithm optimum.",
                 "Separate latency, FFT, bandwidth and throughput objectives; no aggregate score or ranking submission.",
@@ -459,8 +522,8 @@ def render(report):
             "".join("<tr>"+"".join("<td>"+e(x)+"</td>" for x in r)+"</tr>" for r in rows)+"</tbody></table>"
     def fmt(s,unit):
         return f"{s['value']:.5g} {unit}; "+", ".join(f"{k}={v}" for k,v in s.items() if k not in ("value","cpu_equivalent"))
-    coverage=table(("Source","Alias","Diagnostic","Eligible points","Excluded points"),[
-        (s["id"],s["alias"],s["kind"],sum(x["state"]=="eligible" for x in s["coverage"]),
+    coverage=table(("Source","Alias","Diagnostic","Measurement commit","Eligible points","Excluded points"),[
+        (s["id"],s["alias"],s["kind"],s["provenance"]["commit"][:12],sum(x["state"]=="eligible" for x in s["coverage"]),
          sum(x["state"]=="excluded" for x in s["coverage"])) for s in report["sources"]])
     excluded=table(("Source","Workload","Parameters","Reason"),[
         (s["id"],p["workload"],canonical(p["parameters"]),p["reason"])
@@ -486,18 +549,23 @@ def render(report):
             title=canonical(w)
         rows=[]
         for m in g["members"]:
-            rows.append((m["alias"],m["source_id"],fmt(m["fastest"],c["unit"]),fmt(m["preferred"],c["unit"]),
+            rows.append((m["alias"],m["source_id"],m["provenance"]["commit"][:12],fmt(m["fastest"],c["unit"]),fmt(m["preferred"],c["unit"]),
                          m.get("peak_rss_bytes","—"),m.get("backend_family") or w.get("backend") or "default"))
+        review=c.get("reviewed_source_set")
+        source_label=("reviewed source set "+review["policy"]+" ("+
+                      ", ".join(v[:12] for v in review["commits"])+")" if review else
+                      "commit "+c["provenance"]["commit"][:12])
         sections.append("<section><h3>"+e(c["metric"]+" — "+title)+"</h3><p>Best observed system: "+
-                        e(g["best_observed_alias"] or "not assigned")+" · commit "+e(c["provenance"]["commit"][:12])+
+                        e(g["best_observed_alias"] or "not assigned")+" · "+e(source_label)+
                         " · runtime "+e(c["provenance"]["runtime_profile"])+"</p>"+
-                        table(("Machine","Source","Fastest measured","Practical setting","Peak RSS bytes","Backend"),rows)+"</section>")
+                        table(("Machine","Source","Measurement commit","Fastest measured","Practical setting","Peak RSS bytes","Backend"),rows)+"</section>")
     return ("<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
             "<meta http-equiv='Content-Security-Policy' content=\"default-src 'none'; style-src 'unsafe-inline'\">"
             "<title>LaserBench Workload Advisor</title><style>body{font:15px system-ui;max-width:1180px;margin:2rem auto;padding:0 1rem}"
             "table{border-collapse:collapse;width:100%;margin-bottom:1rem}td,th{text-align:left;padding:.5rem;border-bottom:1px solid #ccc}"
             "h3{overflow-wrap:anywhere}section{margin:2rem 0}td{overflow-wrap:anywhere}</style>"
             "<h1>LaserBench Workload Advisor — unranked</h1><p>System-level evidence for exact tested workloads only.</p>"
+            "<p>Comparison policy: "+e(report.get("compatibility_policy") or "strict same commit")+"</p>"+
             "<h2>Coverage</h2>"+coverage+"<h2>Excluded points</h2>"+excluded+
             "<h2>Local backend comparisons</h2>"+("".join(backend_sections) or "<p>No comparable backend alternatives.</p>")+
             "<h2>Measured workload comparisons</h2>"+
@@ -505,8 +573,8 @@ def render(report):
             "<h2>Limitations</h2><ul>"+"".join("<li>"+e(v)+"</li>" for v in report["limitations"])+"</ul></html>")
 
 
-def write(inputs,output):
-    result=assemble(inputs)
+def write(inputs,output,*,compatibility=None):
+    result=assemble(inputs,compatibility=compatibility)
     root=Path(output)
     root.mkdir(parents=True,exist_ok=False)
     save_json(result,root/"workload-advisor.json")

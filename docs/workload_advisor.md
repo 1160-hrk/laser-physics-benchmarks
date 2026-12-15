@@ -57,10 +57,10 @@ archive format or authenticated evidence.
 
 The report does not recommend unmeasured dimensions, infer actual active
 threads, guarantee feasibility of a user's real problem from synthetic
-memory estimates, or automatically modify research code. Different source
-commits or Python patch versions are intentionally not combined, even if
-their case metadata matches. This conservative policy may reduce coverage.
-Use a common reviewed measurement commit for the lab acceptance run.
+memory estimates, or automatically modify research code. By default different source commits or Python patch versions are not
+combined, even if their case metadata matches. Stage 89 provides a narrow,
+explicit opt-in reviewed exception described below; a common reviewed
+measurement commit remains the preferred lab acceptance procedure.
 
 ## Remaining acceptance
 
@@ -71,3 +71,59 @@ coverage and runtime, repeat important settings and test user-facing
 packaging separately. A convenient launcher and diagnostic distribution
 are not delivered by this report generator. Existing participant MVP
 remains the default short benchmark.
+
+## Stage 89: reviewed diagnostic repair comparison
+
+For an integrated run, use `--suite DIRECTORY` instead of repeating the
+five stage paths. This checks the recorded stable suite header, stage
+identity and source report hashes before replaying the raw stage evidence.
+Multiple --suite and --source arguments can be combined. Select one Full
+suite per machine for the cross-machine analysis; do not also include
+its Focused run unless deliberately examining duplicates.
+
+The opt-in policy `--compatibility stage87-stage88-coverage-v1` is limited
+to the exact measurement commits
+`0782032918d1595b6880aa49ad79ccdf6917d5e4` (Stage 87) and
+`9badcf691077b0b0c1816eaa9974b80d190dc60e` (Stage 88), with the
+reviewed lock, uv-default runtime, Python 3.12.16 and exactly matching
+recorded numerical package versions. Only four repair workloads are in
+scope: native NM01 N=4096, hybrid NM01 N=512, NM02 N=512, and the
+analytic driven-chain Radau CSC TDSE N=128, spectral span 30, duration 4.
+Hybrid retains warm-fixed-input-batch-wall-v2 and 1/3 second screen/
+confirmation active-time targets. Exact case metadata, digest, algorithm,
+precision, timing metric and objective are still grouped without change.
+
+Review basis: the exact source comparison modifies native scheduling,
+point selection and reporting, hybrid candidate-grid exploration and
+error-path capture, Advisor replay, CLI, tests and documentation. The
+numerical kernels, input construction, tolerances, valid-job gate,
+successful warm-worker protocol, rate calculation, three independent
+confirmations, recommendation rule, dependency lock and participant
+registry are unchanged. Stage 88 changes the feasible requested search
+grid and trial order; this is compatibility of observed system-level
+metrics, not equivalence of search coverage or a controlled before/after
+measurement. No other commit, dimension or changed protocol is implicitly
+accepted; no transitive compatibility is inferred.
+
+Example, with four explicitly selected local Full suites and the two
+standalone repair result directories (replace with local paths/aliases):
+
+    uv run --locked --python 3.12.16 python scripts/workload_advisor.py --suite ../mac-full --suite ../amd-full --suite ../xeon-full --suite ../i9-full --source xeon ../xeon-hybrid-repair --source i9 ../i9-native-repair --compatibility stage87-stage88-coverage-v1 --output-dir ../reviewed-advisor
+
+Use the aliases actually recorded in the Full suites. The source reports
+and raw evidence are read-only; excluded original points remain visible
+in the coverage section. The policy never invents missing values or
+selects one of two eligible results for the same alias and workload.
+Ambiguous duplicates have no winning machine. Matching alias metadata
+and CPU scope are required, not proof of machine identity. Actual commit
+and source report hash remain on each source, and actual commit remains
+on each member. The reviewed group records both allowed commits
+separately instead of pretending a later commit produced an earlier
+measurement. Strict grouping remains the default. No changes to ranking,
+scoring or participant v4.
+
+For targeted reruns use Stage 88's existing `characterize_native.py
+--dimensions` and `characterize_hybrid.py --kinds` CLI arguments with
+an exact reviewed measurement commit, a clean checkout and new output
+directories. This stage does not automate rerun selection, merging raw
+records, or cross-commit equivalence for future commits.
