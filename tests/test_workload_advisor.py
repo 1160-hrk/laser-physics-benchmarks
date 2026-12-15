@@ -37,6 +37,38 @@ def native(root):
 
 
 class AdvisorTests(unittest.TestCase):
+    def test_hybrid_cap_replayed_not_trusted(self):
+        def machine():
+            return {**env(),"logical_cpus":36,"physical_cpus":18}
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)/"hybrid"
+            report=hybrid_map.characterize(root,tiers=1,kinds=("gemm","tdse"),
+                execute=hybrid_test.clamped_fixture,memory=lambda:64*2**30,
+                environment=machine,available=lambda:36,
+                scope=lambda:{"search_cpu_limit":36},provenance=PROVENANCE)
+            self.assertEqual(report["state"],"completed")
+            src,rows=ingest("fixture",root,1)
+            self.assertEqual(len(rows),2)
+            self.assertTrue(all(p["state"]=="eligible" for p in src["coverage"]))
+            # A claimed cap or fabricated numerical evidence cannot excuse
+            # a missing high-thread screen.
+            path=root/"hybrid-map.json"
+            report["points"][0]["thread_cap"]=16
+            path.write_text(json.dumps(report),encoding="utf-8")
+            src,rows=ingest("fixture",root,1)
+            self.assertEqual(len(rows),1)
+            self.assertEqual(src["coverage"][0]["state"],"excluded")
+            report["points"][0]["thread_cap"]=24
+            path.write_text(json.dumps(report),encoding="utf-8")
+            trial=report["points"][1]["trials"][0]
+            raw_path=root/trial["file"]
+            raw=json.loads(raw_path.read_text(encoding="utf-8"))
+            raw["startup_failure"]["checks"][0]["state_l2_error"]=1.
+            raw_path.write_text(json.dumps(raw),encoding="utf-8")
+            src,rows=ingest("fixture",root,1)
+            self.assertEqual(len(rows),1)
+            self.assertEqual(src["coverage"][1]["state"],"excluded")
+
     def test_all_diagnostics(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)
