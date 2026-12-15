@@ -24,7 +24,7 @@ PROFILES={
     "full":{
         "default_budget":3600,
         "stages":(
-            ("native",20,{"tiers":3}),
+            ("native",35,{"tiers":3}),
             ("fft",20,{"tiers":2}),
             ("memory",15,{"extended":False}),
             ("quantum",20,{"tiers":2}),
