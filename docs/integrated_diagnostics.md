@@ -10,13 +10,13 @@ the routine ten-minute lab benchmark.
 
 | Stage | Focused (900 s initial budget) | Full (3600 s initial budget) |
 | --- | --- | --- |
-| Native | Tiers 1-2; weight 4 | Tiers 1-3; weight 20 |
+| Native | Tiers 1-2; weight 4 | Tiers 1-3; weight 35 |
 | FFT shape | Tier 1; weight 4 | Tiers 1-2; weight 20 |
 | Memory | e=12,18,22,24; weight 2 | Default sizes through 384 MiB; weight 15 |
 | Quantum | Not selected | Tiers 1-2, all families; weight 20 |
 | Hybrid | Not selected | Tier 1, all families; weight 25 |
 
-These are initial calibration targets, not measured completion times.
+Stage 88 increases the Full native weight and uses fixed native tier weights 1, 2, 4, 8 within its allocated wall budget; unused time rolls forward. The Focused stage weights and global budgets are unchanged. These are calibration targets, not measured completion times.
 Fixed profile workloads are unchanged across machines. Each stage gets
 a share of the remaining wall time proportional to its weight, with
 a minimum allocation of 30 seconds when feasible and the existing stage
