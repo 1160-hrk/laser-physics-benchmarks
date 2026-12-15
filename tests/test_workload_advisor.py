@@ -92,6 +92,17 @@ class AdvisorTests(unittest.TestCase):
                 self.assertTrue(source["coverage"])
                 self.assertTrue(all(p["state"]=="eligible" for p in source["coverage"]),source)
             self.assertEqual(len(report["local_backend_comparisons"]),5)
+            self.assertEqual(report["repeatability_policy"],"observed-repeat-envelope-v1")
+            for group in report["comparisons"]:
+                for member in group["members"]:
+                    evidence=member["repeatability"]
+                    count=2 if member["kind"]=="fft-shape-diagnostic" else 3
+                    self.assertEqual(evidence["independent_repeats"],count)
+                    self.assertEqual(len(evidence["settings"]),len(member["settings"]))
+                    for s in evidence["settings"]:
+                        self.assertEqual(len(s["samples"]),count)
+            self.assertTrue(all(g["repeatability_separation"]=="not_assigned"
+                                for g in report["comparisons"]))
             self.assertIn("workload-advisor",(root/"advisor"/"workload-advisor.json").name)
             html=(root/"advisor"/"workload-advisor.html").read_text(encoding="utf-8")
             self.assertIn("unranked",html)
