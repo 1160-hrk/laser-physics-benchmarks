@@ -355,6 +355,7 @@ def ingest(label,root,source_id):
         raise ValueError("unsupported diagnostic protocol")
     info=provenance(r)
     source={"id":source_id,"alias":label,"kind":kind,"state":r["state"],
+            "source_revision":r["revision"],
             "report_sha256":sha256(read(root,names[0]).read_bytes()).hexdigest(),
             "machine":{k:r["environment"][k] for k in MACHINE},
             "provenance":info,"cpu_scope":r["cpu_scope"],"coverage":[]}
@@ -379,7 +380,8 @@ def ingest(label,root,source_id):
         for v in rows:
             if not v["settings"] or not all(positive(s.get("value")) for s in v["settings"]):
                 raise ValueError("invalid derived rate")
-            v.update(source_id=source_id,alias=label,kind=kind,provenance=info)
+            v.update(source_id=source_id,alias=label,kind=kind,provenance=info,
+                     source_revision=r["revision"])
             v["fastest"]=min(v["settings"],key=lambda s:-s["value"] if v["higher_is_better"] else s["value"])
             results.append(v)
     return source,results
