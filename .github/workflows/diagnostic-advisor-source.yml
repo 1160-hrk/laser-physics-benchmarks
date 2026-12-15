@@ -6,6 +6,9 @@ on:
       - 'src/laserbench/diagnostic_repeatability.py'
       - 'src/laserbench/diagnostic_compatibility.py'
       - '.github/workflows/diagnostic-advisor-source.yml'
+      - 'scripts/build_lab_release_kit.py'
+      - 'scripts/build_lab_distribution.py'
+      - 'scripts/lab_measure.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -28,9 +31,9 @@ jobs:
           test "$(git rev-parse HEAD)" = "$SOURCE_COMMIT"
           out="$RUNNER_TEMP/advisor-source"
           mkdir "$out"
-          git --no-replace-objects archive --format=zip "$SOURCE_COMMIT" -- src scripts/workload_advisor.py scripts/first_run.py pyproject.toml uv.lock README.md LICENSE > "$out/advisor-source.zip"
+          git --no-replace-objects archive --format=zip "$SOURCE_COMMIT" -- src scripts/workload_advisor.py scripts/first_run.py pyproject.toml uv.lock README.md LICENSE scripts/build_lab_release_kit.py scripts/build_lab_distribution.py scripts/lab_measure.py tests/test_lab_release_kit.py tests/test_lab_distribution.py > "$out/advisor-source.zip"
           printf '%s\n' "$SOURCE_COMMIT" > "$out/source-commit.txt"
-          git ls-tree -r "$SOURCE_COMMIT" -- src scripts/workload_advisor.py scripts/first_run.py pyproject.toml uv.lock README.md LICENSE > "$out/source-tree.txt"
+          git ls-tree -r "$SOURCE_COMMIT" -- src scripts/workload_advisor.py scripts/first_run.py pyproject.toml uv.lock README.md LICENSE scripts/build_lab_release_kit.py scripts/build_lab_distribution.py scripts/lab_measure.py tests/test_lab_release_kit.py tests/test_lab_distribution.py > "$out/source-tree.txt"
           cd "$out"
           sha256sum advisor-source.zip source-commit.txt source-tree.txt > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
