@@ -4,7 +4,6 @@ The HTML is a view over already validated comparison groups. It does not
 create new measurement contracts or interpolate, and works without JS.
 """
 from base64 import b64encode
-from collections import Counter
 from hashlib import sha256
 from html import escape
 
@@ -96,6 +95,16 @@ def setting(value):
     return " / ".join(parts) or "Recorded setting"
 
 
+def fastest_summary(group, members):
+    if not group.get("best_observed_alias"):
+        return "Not assigned"
+    higher = group["contract"]["higher_is_better"]
+    values = [m["fastest"]["value"] for m in members]
+    best = max(values) if higher else min(values)
+    tied = sorted(m["alias"] for m in members if m["fastest"]["value"] == best)
+    return tied[0] if len(tied)==1 else "Equal observed fastest values: "+", ".join(tied)
+
+
 def ordered_members(group):
     """Compare practical values within this contract, never across groups."""
     higher = group["contract"]["higher_is_better"]
@@ -107,7 +116,7 @@ def ordered_members(group):
         m["alias"], m["source_id"]))
 
 
-def practical_summary(group, members):
+def practical_summary(members):
     if not members:
         return "No eligible measurement."
     aliases = [m["alias"] for m in members]
@@ -223,8 +232,8 @@ def render_explorer(report):
         sep = g.get("repeatability_separation","unavailable").replace("_"," ")
         cards.append(f'<article data-explorer-group="{i}"><h3>{e(family)} · {e(size)}</h3>'+
                      f'<p class="minor">{e(variant)} · {e(origin)} · {e(c["metric"])}</p>'+
-                     "<p><strong>"+e(practical_summary(g,members))+"</strong></p>"+
-                     "<p>Fastest confirmed setting across machines: "+e(g.get("best_observed_alias") or "not assigned")+
+                     "<p><strong>"+e(practical_summary(members))+"</strong></p>"+
+                     "<p>Fastest confirmed setting across machines: "+e(fastest_summary(g,members))+
                      " · "+e(sep)+" (fastest settings only).</p>"+
                      '<div class="explorer-scroll"><table><thead><tr><th>Machine</th><th>Practical setting</th>'+
                      "<th>Fastest confirmed</th><th>Relative practical rate</th><th>Practical repeat evidence</th></tr></thead><tbody>"+
