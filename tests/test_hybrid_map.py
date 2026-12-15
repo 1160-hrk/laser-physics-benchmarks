@@ -7,7 +7,7 @@ import unittest
 from laserbench.custom_tuning import custom_case
 from laserbench.tdse_tuning import tdse_case
 from laserbench.hybrid_map import (plan, KINDS, valid_job, measure, rate,
-                                  choices, characterize)
+                                  choices, characterize, clamp_candidate, observed_cap)
 
 
 def job(case,t):
@@ -32,7 +32,60 @@ def fixture(case,p,t,seconds,timeout,journal,**kwargs):
             "attempted_jobs":p,"batches":1,"jobs_per_s":p/seconds}
 
 
+def clamped_fixture(case,p,t,seconds,timeout,journal,**kwargs):
+    if t <= 24 or case.id=="NM04":
+        return fixture(case,p,t,seconds,timeout,journal,**kwargs)
+    row=job(case,t)
+    row["native_observation"]["pool_observation"]="reported_mismatch"
+    row["native_threadpools"]=[{"user_api":"blas","internal_api":"openblas","num_threads":24}]
+    result={"state":"invalid","reason":"job_validation_or_control",
+            "processes":p,"threads_per_process":t,"jobs_per_s":None,
+            "attempted_jobs":p,"valid_jobs":0,"batches":1,"active_s":seconds}
+    if case.profile=="custom-tdse":
+        Path(journal).write_text("",encoding="utf-8")
+        return {**result,"state":"error","reason":"tdse_warmup_validation",
+                "attempted_jobs":0,"batches":0,"active_s":0.,"startup_failure":row}
+    Path(journal).write_text(json.dumps({"first_job":0,"elapsed_s":seconds,
+        "jobs":[row for _ in range(p)]})+"\n",encoding="utf-8")
+    return result
+
+
 class HybridMapTests(unittest.TestCase):
+    def test_clamp_only_reduces_native_threads(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r=self.run_map(Path(tmp)/"map",kinds=KINDS,execute=clamped_fixture,
+                available=lambda:36,environment=lambda:{"physical_cpus":18})
+            self.assertEqual(r["state"],"completed")
+            for p in r["points"]:
+                cap=36 if p["kind"]=="fft" else 24
+                self.assertEqual(p["thread_cap"],cap)
+                self.assertIn([36,1],p["grid"])
+                self.assertIn([1,cap],p["grid"])
+                self.assertTrue(all(a*b<=36 and b<=cap for a,b in p["grid"]))
+                if cap==24:
+                    probe=p["trials"][0]
+                    self.assertEqual((probe["processes"],probe["threads_per_process"]),(1,36))
+                    self.assertIsNone(probe["jobs_per_s"])
+                    self.assertTrue(any(v["threads_per_process"]==24 and
+                        v["state"]=="completed" for v in p["trials"]))
+
+    def test_clamp_rejects_invalid_and_mixed_evidence(self):
+        c=custom_case("NM01",512)
+        with tempfile.TemporaryDirectory() as tmp:
+            j=Path(tmp)/"probe.jsonl"
+            raw=clamped_fixture(c,1,36,1,60,j)
+            self.assertEqual(observed_cap(c,raw,36,j),24)
+            self.assertIsNone(rate(c,raw,(1,36),1,j))
+            self.assertEqual(observed_cap(c,{**raw,"state":"timeout"},36,j),36)
+            row=json.loads(j.read_text())["jobs"][0]
+            self.assertEqual(clamp_candidate(c,row,36),24)
+            row["checks"][0]["passed"]=False
+            self.assertEqual(clamp_candidate(c,row,36),36)
+            row["checks"][0]["passed"]=True
+            row["native_threadpools"].append({"user_api":"blas",
+                "internal_api":"openblas","num_threads":16})
+            self.assertEqual(clamp_candidate(c,row,36),36)
+
     def test_plan(self):
         rows=plan(3,KINDS)
         self.assertEqual(len(rows),12)
