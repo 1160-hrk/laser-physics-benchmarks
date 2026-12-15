@@ -1,0 +1,41 @@
+name: Diagnostic Advisor source export
+on:
+  pull_request:
+    paths:
+      - 'src/laserbench/workload_advisor.py'
+      - 'src/laserbench/diagnostic_repeatability.py'
+      - 'src/laserbench/diagnostic_compatibility.py'
+      - '.github/workflows/diagnostic-advisor-source.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  export:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE_COMMIT }}
+          persist-credentials: false
+      - name: Export exact analysis source only
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_COMMIT"
+          out="$RUNNER_TEMP/advisor-source"
+          mkdir "$out"
+          git --no-replace-objects archive --format=zip "$SOURCE_COMMIT" -- src scripts/workload_advisor.py scripts/first_run.py pyproject.toml uv.lock README.md LICENSE > "$out/advisor-source.zip"
+          printf '%s\n' "$SOURCE_COMMIT" > "$out/source-commit.txt"
+          git ls-tree -r "$SOURCE_COMMIT" -- src scripts/workload_advisor.py scripts/first_run.py pyproject.toml uv.lock README.md LICENSE > "$out/source-tree.txt"
+          cd "$out"
+          sha256sum advisor-source.zip source-commit.txt source-tree.txt > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: diagnostic-advisor-source
+          path: ${{ runner.temp }}/advisor-source/
+          if-no-files-found: error
+          retention-days: 14

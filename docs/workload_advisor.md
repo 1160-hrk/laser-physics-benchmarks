@@ -127,3 +127,43 @@ For targeted reruns use Stage 88's existing `characterize_native.py
 an exact reviewed measurement commit, a clean checkout and new output
 directories. This stage does not automate rerun selection, merging raw
 records, or cross-commit equivalence for future commits.
+
+## Stage 90: descriptive repeatability
+
+All complete eligible points now carry their raw-validated independent
+confirmation values in `repeatability`, alongside the original settings,
+fastest and preferred records. Native, memory, quantum and hybrid use
+three fresh confirmation trials; FFT uses the median round-trip time of
+each of its two independent launches (not individual blocks treated as
+independent). The original FFT pooled median objective stays unchanged.
+Quantum method-comparison rows retain each method's confirmation values.
+No screening values are used as independent confirmations.
+
+The report includes min, max and relative spread (max-min)/median of the
+independent samples. The existing 95%-of-best median-rate policy stays
+unchanged. Additional descriptive labels compare each setting's observed
+range with all other confirmed settings:
+
+- Within 95% across observed ranges: even its worst observed rate is at
+  least 95% of every other setting's best observed rate.
+- Outside 95% across observed ranges: even its best observed rate is
+  below 95% of at least one other setting's worst observed rate.
+- Sensitive to observed variation: neither bound holds.
+- Only setting: no other confirmed setting exists.
+
+Latency rates use reciprocal time; bandwidth and throughput use the
+measured rate. The observed fastest machine's selected setting is marked
+as separated only when its entire observed range is strictly better than
+all other machines' selected fastest-setting ranges, and the original
+comparison has a unique eligible alias per machine. This comparison
+does not account for alternate setting selection or workload correlation.
+All labels are descriptive, not statistical confidence intervals,
+hypothesis tests, estimates of future repeatability, or guarantees that a
+machine or candidate is truly best. Samples are few; conditions can drift.
+The original fastest and practical settings are never replaced by the
+envelope heuristic. More independent runs at important near-best settings
+are appropriate when a decision is consequential.
+
+This is analysis-only; no changes to measurement algorithms, time
+budgets, validation gates, scored workload guidance, or participant v4.
+Automatically allocating extra trials is a separate future change.
