@@ -16,6 +16,7 @@ from .runner import save_json
 from .tdse_tuning import reconstruct
 from .workload_guidance import choose
 from .diagnostic_compatibility import comparison_contract, validate_policy
+from .diagnostic_repeatability import repeatability, group_separation, POLICY as REPEATABILITY_POLICY
 
 FILES={"native-size-map":"native-map.json","blas-environment-map":"blas-map.json",
        "fft-shape-diagnostic":"fft-diagnostic.json","memory-working-set-map":"memory-map.json",
@@ -121,9 +122,12 @@ def complete_trials(screens,samples,grid,finalists):
                     for s in samples.values()))
 
 
-def row(workload,metric,unit,higher,settings,preferred,**extra):
+def row(workload,metric,unit,higher,settings,preferred,*,repeat_samples,
+        sample_unit="fresh-confirmation",**extra):
     return {"workload":workload,"metric":metric,"unit":unit,"higher_is_better":higher,
-            "settings":settings,"preferred":preferred,**extra}
+            "settings":settings,"preferred":preferred,
+            "repeatability":repeatability(settings,preferred,higher,repeat_samples,sample_unit),
+            **extra}
 
 
 def native_rows(root,r,p):
@@ -165,6 +169,7 @@ def native_rows(root,r,p):
     settings=[{"threads":v["parallelism"],"value":v["value"]} for v in confirmed]
     return [row({"case":c.metadata()},"single-job compute latency","s",False,settings,
                 {"threads":choice["recommended"]["parallelism"],"value":choice["recommended"]["value"]},
+                repeat_samples=[v["samples"] for v in confirmed],
                 backend_family=r.get("requested_family"),backend_evidence=identity)]
 
 
@@ -192,7 +197,8 @@ def memory_rows(root,r,p):
         raise ValueError("memory recommendation differs from raw confirmations")
     settings=[{"workers":v["parallelism"],"value":v["value"]} for v in confirmed]
     return [row({"spec":s},"logical memory bandwidth","bytes/s",True,settings,
-                {"workers":choice["recommended"]["parallelism"],"value":choice["recommended"]["value"]})]
+                {"workers":choice["recommended"]["parallelism"],"value":choice["recommended"]["value"]},
+                repeat_samples=[v["samples"] for v in confirmed])]
 
 
 def fft_rows(root,r,p):
@@ -236,6 +242,8 @@ def fft_rows(root,r,p):
         results.append(row({"spec":s,"input_sha256":subset[0][1]["input_sha256"],
                             "backend":b,"pyfftw":wrapper,"fftw_policy":policy},
                            "FFT round-trip latency","s",False,settings,preferred,
+                           repeat_samples=[z["launch_medians_s"] for _,z in subset],
+                           sample_unit="independent-launch-median",
                            fft_build={"binary_sha256":binary,"fftw_version":version}))
     return results
 
@@ -271,6 +279,7 @@ def quantum_rows(root,r,p):
         setting={"threads":t,"value":value}
         results.append(row({"case":c.metadata(),"requested_threads":t},
                            "single-job compute latency","s",False,[setting],setting,
+                           repeat_samples=[[v["compute_s"] for v in samples]],
                            setup_plus_compute_s=setup,peak_rss_bytes=peak,
                            peak_rss_method=next(iter(methods)) if peak else None))
     if p["kind"]=="tdse":
@@ -286,7 +295,8 @@ def quantum_rows(root,r,p):
                    "threads":t,"value":v["preferred"]["value"]} for v in results]
         results.append(row({"problem":problem,"methods":sorted(methods),"requested_threads":t},
                            "TDSE method comparison latency","s",False,settings,
-                           min(settings,key=lambda v:(v["value"],v["method"]))))
+                           min(settings,key=lambda v:(v["value"],v["method"])),
+                           repeat_samples=[v["repeatability"]["settings"][0]["samples"] for v in results]))
     return results
 
 
@@ -331,7 +341,8 @@ def hybrid_rows(root,r,p):
         return {"processes":v["processes"],"threads":v["threads_per_process"],"value":v["median_jobs_per_s"]}
     return [row({"case":c.metadata(),"protocol":r["protocol"],"screen_seconds":r["screen_seconds"],
                  "confirm_seconds":r["confirm_seconds"]},"warm validated job throughput","jobs/s",True,
-                [setting(v) for v in confirmed],setting(rec))]
+                [setting(v) for v in confirmed],setting(rec),
+                 repeat_samples=[v["samples_jobs_per_s"] for v in confirmed])]
 
 
 ADAPTERS={"native-size-map":native_rows,"blas-environment-map":native_rows,
@@ -468,8 +479,10 @@ def assemble(inputs, *, compatibility=None):
         aliases=[v["alias"] for v in members]
         unique=len(set(aliases))==len(aliases)
         best=min(members,key=lambda v:-v["fastest"]["value"] if k["higher_is_better"] else v["fastest"]["value"])
+        best_alias=best["alias"] if unique and len(members)>=2 else None
         comparisons.append({"contract":k,"members":members,
-                            "best_observed_alias":best["alias"] if unique and len(members)>=2 else None,
+                            "best_observed_alias":best_alias,
+                            "repeatability_separation":group_separation(members,best_alias,k["higher_is_better"]),
                             "reason":None if unique and len(members)>=2 else "duplicate alias or only one eligible system"})
     # Local backend comparisons are explicitly separate from same-backend
     # cross-machine comparisons. For BLAS, require matched machine metadata,
@@ -500,7 +513,8 @@ def assemble(inputs, *, compatibility=None):
                          for b,v in members],"fastest_observed_backend":best[0] if unique else None,
                          "reason":None if unique else "multiple runs of one backend; select a run explicitly"})
     return {"kind":"workload-advisor","revision":2 if compatibility else 1,
-            "compatibility_policy":compatibility,"scored":False,"sources":sources,
+            "compatibility_policy":compatibility,"repeatability_policy":REPEATABILITY_POLICY,
+            "scored":False,"sources":sources,
             "comparisons":comparisons,"local_backend_comparisons":backends,"limitations":[
                 "Only explicitly supplied, locally trusted diagnostic directories; not an archive security validator.",
                 "Revalidated raw confirmation evidence, not authenticated measurements; aliases do not prove machine identity.",
@@ -510,6 +524,8 @@ def assemble(inputs, *, compatibility=None):
                  if compatibility else "Exact workload, numerical package versions, Python version, commit and source lock groups; no interpolation."),
                 "Different OS, native library builds, CPU requests and search coverage remain system-level confounders.",
                 "Best observed system among supplied eligible runs, not a global hardware or algorithm optimum.",
+                "Repeat envelopes are descriptive observed ranges, not statistical confidence intervals. FFT uses two independent launch medians; other diagnostics use three fresh confirmations. No independence claim across settings or machines.",
+                "The practical recommendation is unchanged. An overlapping or sensitive observed range is a reason to remeasure if the choice matters, not proof of equivalence.",
                 "Separate latency, FFT, bandwidth and throughput objectives; no aggregate score or ranking submission.",
                 "Backend recommendations are local to the tested environment; no automatic installation or system changes.",
                 "Memory measurements do not guarantee admission or peak solver memory for a different problem."]}
@@ -522,6 +538,23 @@ def render(report):
             "".join("<tr>"+"".join("<td>"+e(x)+"</td>" for x in r)+"</tr>" for r in rows)+"</tbody></table>"
     def fmt(s,unit):
         return f"{s['value']:.5g} {unit}; "+", ".join(f"{k}={v}" for k,v in s.items() if k not in ("value","cpu_equivalent"))
+    def repfmt(m,unit):
+        r=m.get("repeatability")
+        if not r:
+            return "Unavailable"
+        lo,hi=r["preferred_range"]
+        return (f"{lo:.5g}–{hi:.5g} {unit}; spread {100*r['preferred_relative_spread']:.1f}%; "
+                +r["preferred_status"].replace("_"," "))
+    def repeat_details(m,unit):
+        r=m.get("repeatability")
+        if not r:
+            return ""
+        return ("<h4>"+e(m["alias"]+" — "+r["sample_unit"])+
+                "</h4>"+table(("Setting","Objective","Observed repeats","Range / median","Median near best","Envelope"),
+                    [(canonical(v["setting"]),f"{v['value']:.5g} {unit}",
+                      ", ".join(f"{s:.5g}" for s in v["samples"]),f"{100*v['relative_spread']:.1f}%",
+                      "yes" if v["median_near_best"] else "no",v["observed_status"].replace("_"," "))
+                     for v in r["settings"]]))
     coverage=table(("Source","Alias","Diagnostic","Measurement commit","Eligible points","Excluded points"),[
         (s["id"],s["alias"],s["kind"],s["provenance"]["commit"][:12],sum(x["state"]=="eligible" for x in s["coverage"]),
          sum(x["state"]=="excluded" for x in s["coverage"])) for s in report["sources"]])
@@ -550,7 +583,8 @@ def render(report):
         rows=[]
         for m in g["members"]:
             rows.append((m["alias"],m["source_id"],m["provenance"]["commit"][:12],fmt(m["fastest"],c["unit"]),fmt(m["preferred"],c["unit"]),
-                         m.get("peak_rss_bytes","—"),m.get("backend_family") or w.get("backend") or "default"))
+                         repfmt(m,c["unit"]),m.get("peak_rss_bytes","—"),
+                         m.get("backend_family") or w.get("backend") or "default"))
         review=c.get("reviewed_source_set")
         source_label=("reviewed source set "+review["policy"]+" ("+
                       ", ".join(v[:12] for v in review["commits"])+")" if review else
@@ -558,7 +592,10 @@ def render(report):
         sections.append("<section><h3>"+e(c["metric"]+" — "+title)+"</h3><p>Best observed system: "+
                         e(g["best_observed_alias"] or "not assigned")+" · "+e(source_label)+
                         " · runtime "+e(c["provenance"]["runtime_profile"])+"</p>"+
-                        table(("Machine","Source","Measurement commit","Fastest measured","Practical setting","Peak RSS bytes","Backend"),rows)+"</section>")
+                        "<p>Repeat separation: "+e(g.get("repeatability_separation","unavailable").replace("_"," "))+"</p>"+
+                        table(("Machine","Source","Measurement commit","Fastest measured","Practical setting","Practical observed repeats","Peak RSS bytes","Backend"),rows)+
+                        "<details><summary>All observed repeat evidence and near-best alternatives</summary>"+
+                        "".join(repeat_details(m,c["unit"]) for m in g["members"])+"</details></section>")
     return ("<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
             "<meta http-equiv='Content-Security-Policy' content=\"default-src 'none'; style-src 'unsafe-inline'\">"
             "<title>LaserBench Workload Advisor</title><style>body{font:15px system-ui;max-width:1180px;margin:2rem auto;padding:0 1rem}"
@@ -566,6 +603,7 @@ def render(report):
             "h3{overflow-wrap:anywhere}section{margin:2rem 0}td{overflow-wrap:anywhere}</style>"
             "<h1>LaserBench Workload Advisor — unranked</h1><p>System-level evidence for exact tested workloads only.</p>"
             "<p>Comparison policy: "+e(report.get("compatibility_policy") or "strict same commit")+"</p>"+
+            "<p>Repeat ranges describe observations only; they are not confidence intervals. The practical choice remains the original median-based policy.</p>"+
             "<h2>Coverage</h2>"+coverage+"<h2>Excluded points</h2>"+excluded+
             "<h2>Local backend comparisons</h2>"+("".join(backend_sections) or "<p>No comparable backend alternatives.</p>")+
             "<h2>Measured workload comparisons</h2>"+
